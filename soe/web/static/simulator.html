@@ -1,0 +1,302 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Craft simulator</title>
+<style>
+:root {
+  --bg: #0d0b09; --panel: #18130f; --panel-2: #211a14; --panel-3: #2a2119; --line: #3a2f22; --line-2: #5a4630;
+  --text: #e3d9c6; --muted: #9d907b; --gold: #c8aa6e; --gold-2: #e7cf95; --on-gold: #1a130b;
+  --good: #6cc28a; --bad: #e0675d; --warn: #e2b14a; --info: #7fa9de;
+  --r-Normal: #c8c8c8; --r-Magic: #8888ff; --r-Rare: #ffff77;
+  --mod: #8888ff; --desecrated: #c58adf; --fractured: #a29162;
+  --sans: "Segoe UI", system-ui, sans-serif; --mono: ui-monospace, "Cascadia Code", Consolas, monospace;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 var(--sans); }
+.wrap { max-width: 1280px; margin: 0 auto; padding: 16px max(16px, env(safe-area-inset-right, 0px)) 32px max(16px, env(safe-area-inset-left, 0px)); }
+h1 { font-size: 20px; margin: 0 0 2px; color: var(--gold-2); font-weight: 600; }
+.sub { color: var(--muted); margin: 0 0 12px; max-width: 80ch; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 12px; min-width: 0; }
+.card h3 { margin: 0 0 8px; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.1fr); gap: 12px; margin-top: 12px; }
+@media (max-width: 1050px) { .grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+@media (max-width: 700px) { .grid { grid-template-columns: minmax(0, 1fr); } }
+select, input[type=text], input[type=number], input[type=search] { background: var(--panel-3); color: var(--text);
+  border: 1px solid var(--line); border-radius: 4px; padding: 6px 8px; font: inherit; }
+input[type=number] { width: 70px; }
+.btn { background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: 4px; padding: 5px 10px;
+  cursor: pointer; font: inherit; text-align: left; }
+.btn:hover { border-color: var(--line-2); }
+.btn:disabled { opacity: .4; cursor: default; }
+.btn.primary { background: var(--gold); color: var(--on-gold); border-color: var(--gold); }
+.btn.small { padding: 2px 8px; font-size: 12px; }
+.muted { color: var(--muted); font-size: 12px; }
+.err { color: var(--bad); }
+/* item */
+.item { border: 1px solid var(--line-2); border-radius: 4px; background: #0a0807; padding: 10px; text-align: center; }
+.item .nm { font-weight: 600; font-size: 15px; }
+.item .bs { color: var(--muted); font-size: 12px; margin-bottom: 6px; }
+.item .sep { height: 1px; background: var(--line); margin: 6px 0; }
+.mod { font-size: 13px; color: var(--mod); padding: 1px 0; }
+.mod .tag { font: 10px var(--mono); color: var(--muted); margin-left: 4px; }
+.mod.des { color: var(--desecrated); } .mod.frac { color: var(--fractured); }
+.mod.want::before { content: "★ "; color: var(--gold); }
+.mod.slot { color: #4a3f31; font-style: italic; }
+.reveal { margin-top: 10px; border: 1px dashed var(--desecrated); border-radius: 4px; padding: 8px; }
+.reveal .btn { display: block; width: 100%; margin: 4px 0; color: var(--desecrated); }
+/* currency */
+.group { margin-bottom: 8px; }
+.group h4 { margin: 0 0 4px; font-size: 12px; color: var(--gold); font-weight: 600; }
+.acts { display: flex; flex-wrap: wrap; gap: 4px; }
+.omens { display: grid; gap: 3px; margin-bottom: 10px; font-size: 13px; }
+.omens label { display: flex; gap: 6px; align-items: center; }
+/* advice */
+table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+th { text-align: left; font-weight: 600; color: var(--muted); font-size: 11px; padding: 3px 4px; border-bottom: 1px solid var(--line); }
+td { padding: 3px 4px; border-bottom: 1px solid rgba(255,255,255,.03); }
+td.n { text-align: right; font-family: var(--mono); font-size: 12px; }
+.up { color: var(--good); } .down { color: var(--bad); }
+.wl { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0; }
+.chip { font-size: 12px; padding: 1px 8px; border-radius: 10px; border: 1px solid var(--line-2); cursor: pointer; color: var(--gold-2); }
+.chip:hover { text-decoration: line-through; }
+.hist { max-height: 220px; overflow-y: auto; font-size: 12px; }
+.hist div { padding: 2px 0; border-bottom: 1px solid rgba(255,255,255,.03); }
+.hist b { color: var(--gold-2); font-weight: 600; }
+.results { max-height: 240px; overflow-y: auto; border: 1px solid var(--line); border-radius: 4px; margin-top: 6px; }
+.results div { padding: 4px 8px; cursor: pointer; font-size: 13px; }
+.results div:hover { background: var(--panel-2); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1 data-pl="Symulator craftingu">Craft simulator</h1>
+  <p class="sub" data-pl="Craftuj krok po kroku jak w grze, na prawdziwych wagach modów z poe2db. Zaznacz mody, które chcesz, a „Co dalej” policzy dla każdej waluty, jak często doda chciany mod, jak często jakiś zabierze i ile kosztuje. Cofnij odwraca ostatni krok.">Craft step by step as in game, on the real mod weights from poe2db. Pick the mods you want and "What next" works out, for every currency, how often it adds a wanted mod, how often it takes one away and what it costs. Undo takes back the last step.</p>
+  <div class="card">
+    <div class="row">
+      <select id="type"></select>
+      <input type="search" id="q" placeholder="Base name…" data-pl-ph="Nazwa bazy…" style="flex:1; min-width:160px">
+      <label class="muted">ilvl <input type="number" id="ilvl" value="82" min="1" max="100"></label>
+    </div>
+    <div class="results" id="bases" hidden></div>
+  </div>
+  <div id="main" hidden>
+    <div class="grid">
+      <div class="card">
+        <h3 data-pl="Item">Item</h3>
+        <div class="item" id="item"></div>
+        <div id="reveal"></div>
+        <div class="row" style="margin-top:10px">
+          <button class="btn small" id="undo" data-pl="Cofnij">Undo</button>
+          <button class="btn small" id="reset" data-pl="Nowa baza">New base</button>
+          <span class="muted" id="cost"></span>
+        </div>
+        <h3 style="margin-top:12px" data-pl="Historia">History</h3>
+        <div class="hist" id="hist"></div>
+      </div>
+      <div class="card">
+        <h3 data-pl="Omeny">Omens</h3>
+        <div class="omens">
+          <label><input type="radio" name="side" value="" checked> <span data-pl="bez strony">no side</span></label>
+          <label><input type="radio" name="side" value="Sinistral"> <span data-pl="Sinistral (prefiks)">Sinistral (prefix)</span></label>
+          <label><input type="radio" name="side" value="Dextral"> <span data-pl="Dextral (sufiks)">Dextral (suffix)</span></label>
+          <label><input type="checkbox" id="oEchoes"> Omen of Abyssal Echoes</label>
+          <label><input type="checkbox" id="oLight"> Omen of Light</label>
+        </div>
+        <h3 data-pl="Waluta">Currency</h3>
+        <div id="acts"></div>
+        <div class="err" id="err"></div>
+      </div>
+      <div class="card">
+        <h3 data-pl="Chcę te mody">Mods I want</h3>
+        <input type="search" id="wq" placeholder="Search the base's mods…" data-pl-ph="Szukaj modów bazy…" style="width:100%">
+        <div class="results" id="wres" hidden></div>
+        <div class="wl" id="wl"></div>
+        <h3 style="margin-top:10px" data-pl="Co dalej">What next</h3>
+        <div id="advice"></div>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+let LANG = "en";
+try { LANG = localStorage.getItem("soe-lang") || ((navigator.language || "").toLowerCase().startsWith("pl") ? "pl" : "en"); } catch (e) {}
+function T(en, pl) { return LANG === "pl" ? pl : en; }
+if (LANG === "pl") {
+  document.querySelectorAll("[data-pl]").forEach(el => { el.textContent = el.dataset.pl; });
+  document.querySelectorAll("[data-pl-ph]").forEach(el => { el.placeholder = el.dataset.plPh; });
+}
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+let V = null, pool = null, wanted = [], bases = [];
+
+async function api(path, body) {
+  const opt = body === undefined ? {headers: {"X-SOE-Lang": LANG}} :
+    {method: "POST", headers: {"Content-Type": "application/json", "X-SOE-Lang": LANG}, body: JSON.stringify(body)};
+  const r = await fetch(path, opt);
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.error || r.status);
+  return j;
+}
+
+// ---- bases
+async function loadBases() {
+  const r = await api("/api/craft/bases");
+  bases = r.bases;
+  $("type").innerHTML = r.types.map(x => `<option>${esc(x)}</option>`).join("");
+  showBases();
+}
+function showBases() {
+  const q = $("q").value.trim().toLowerCase(), ty = $("type").value;
+  const list = bases.filter(b => b.type === ty && (!q || b.name.toLowerCase().includes(q))).slice(0, 60);
+  $("bases").hidden = false;
+  $("bases").innerHTML = list.map(b => `<div data-base="${esc(b.name)}">${esc(b.name)} <span class="muted">${T("level", "poziom")} ${b.level}</span></div>`).join("") ||
+    `<div class="muted">${T("No base matches.", "Żadna baza nie pasuje.")}</div>`;
+}
+async function start(base) {
+  const ilvl = Number($("ilvl").value) || 82;
+  $("bases").hidden = true;
+  $("q").value = base;
+  try {
+    V = await api("/api/sim/new", {base, ilvl, wanted: []});
+    pool = await api(`/api/craft/pool?base=${encodeURIComponent(base)}&ilvl=${ilvl}`);
+    wanted = [];
+    let pre = [];
+    try { pre = JSON.parse(P.get("want") || "[]"); } catch (e) {}
+    P.delete("want");  // only for the base the Forge opened
+    for (const w of pre) {
+      const f = pool.families.find(x => x.group === w.group && x.type === w.type);
+      if (!f) continue;
+      const tr = f.tiers.slice().reverse().find(x => x.level >= (w.min_level || 0)) || f.tiers[0];
+      wanted.push({group: f.group, type: f.type, min_level: w.min_level || 0, label: `${tr.text} (T${tr.tier}+)`});
+    }
+    $("main").hidden = false;
+    if (wanted.length) await setWanted(); else render();
+  } catch (e) { $("err").textContent = e.message; }
+}
+
+// ---- omens for the action the player clicks
+function omensFor(a) {
+  const side = document.querySelector("input[name=side]:checked").value;
+  const out = [];
+  const allowed = a.omens || [];
+  if (side) {
+    const m = allowed.find(o => o.includes(side));
+    if (m) out.push(m);
+  }
+  if ($("oEchoes").checked && allowed.includes("Omen of Abyssal Echoes")) out.push("Omen of Abyssal Echoes");
+  if ($("oLight").checked && allowed.includes("Omen of Light")) out.push("Omen of Light");
+  return out;
+}
+
+const KIND = {transmute: ["Make it magic", "Zrób magiczny"], alchemy: ["Make it rare (4 mods)", "Zrób rzadki (4 mody)"],
+  augment: ["Add to magic", "Dodaj do magicznego"], regal: ["Make it rare", "Zrób rzadki"],
+  essence: ["Essences (magic → rare)", "Esencje (magiczny → rzadki)"], exalt: ["Add a mod", "Dodaj mod"],
+  chaos: ["Swap a mod", "Zamień mod"], annul: ["Remove a mod", "Usuń mod"], fracture: ["Lock a mod", "Zablokuj mod"],
+  perfect_essence: ["Perfect Essences (swap in)", "Perfect Essence (podmiana)"], bone: ["Desecrate", "Zbezcześć"]};
+
+function render() {
+  if (!V) return;
+  // item
+  const pre = V.mods.filter(m => m.type === "Prefix"), suf = V.mods.filter(m => m.type === "Suffix");
+  const modHtml = m => `<div class="mod ${m.desecrated ? "des" : ""} ${m.fractured ? "frac" : ""} ${m.wanted ? "want" : ""}">${esc(m.text)}<span class="tag">${m.type === "Prefix" ? "P" : "S"}${m.tier ? " T" + m.tier : ""}${m.desecrated ? " des" : ""}${m.fractured ? " frac" : ""}</span></div>`;
+  const slots = (n, label) => Array.from({length: Math.max(0, n)}, () => `<div class="mod slot">${label}</div>`).join("");
+  $("item").innerHTML = `<div class="nm" style="color:var(--r-${V.rarity})">${esc(V.rarity === "Normal" ? V.base : (V.rarity === "Magic" ? T("Magic ", "Magiczny ") : T("Rare ", "Rzadki ")) + V.base)}</div>
+    <div class="bs">${esc(V.type)} · ilvl ${V.ilvl}</div><div class="sep"></div>
+    ${pre.map(modHtml).join("")}${V.rarity !== "Normal" ? slots(V.open.Prefix, T("open prefix", "wolny prefiks")) : ""}
+    ${(pre.length || suf.length) ? `<div class="sep"></div>` : ""}
+    ${suf.map(modHtml).join("")}${V.rarity !== "Normal" ? slots(V.open.Suffix, T("open suffix", "wolny sufiks")) : ""}
+    ${V.rarity === "Normal" ? `<div class="muted">${T("No mods yet", "Jeszcze bez modów")}</div>` : ""}`;
+  // reveal
+  $("reveal").innerHTML = V.reveal ? `<div class="reveal"><b>${T("Well of Souls: pick one", "Studnia Dusz: wybierz jeden")}</b>
+    ${V.reveal.options.map((o, i) => `<button class="btn" data-choose="${i}">${o.wanted ? "★ " : ""}${esc(o.text)} <span class="muted">${o.type === "Prefix" ? "P" : "S"} T${o.tier || "?"}</span></button>`).join("")}
+    ${V.reveal.can_reroll ? `<button class="btn small" data-reroll="1">${T("Reroll (Abyssal Echoes)", "Losuj ponownie (Abyssal Echoes)")}</button>` : ""}</div>` : "";
+  // currency
+  const groups = {};
+  for (const a of V.actions) (groups[a.kind] = groups[a.kind] || []).push(a);
+  $("acts").innerHTML = Object.entries(groups).map(([k, list]) => `<div class="group"><h4>${esc(T(...(KIND[k] || [k, k])))}</h4>
+    <div class="acts">${list.map(a => `<button class="btn small" data-act="${esc(a.id)}" title="${esc(a.mod || "")}">${esc(a.id.replace("Essence of ", "Ess. "))}</button>`).join("")}</div></div>`).join("") ||
+    `<div class="muted">${V.reveal ? T("Pick a revealed mod first.", "Najpierw wybierz odkryty mod.") : T("Nothing more can be used on this item.", "Na tym itemie nic więcej nie da się użyć.")}</div>`;
+  // history + cost
+  $("hist").innerHTML = V.history.slice().reverse().map(h => `<div><b>${esc(h.action)}</b>${h.omens.length ? " + " + esc(h.omens.join(", ")) : ""}<br><span class="muted">${esc(h.note)}</span></div>`).join("") ||
+    `<div class="muted">${T("Click a currency to start.", "Kliknij walutę, żeby zacząć.")}</div>`;
+  const n = Object.values(V.spent).reduce((a, b) => a + b, 0);
+  $("cost").textContent = n ? `${n} ${T("used", "użyć")} · ${V.cost_divine} div${V.unpriced.length ? " + " + T("unpriced", "bez ceny") + ": " + V.unpriced.length : ""}` : "";
+  $("undo").disabled = !V.history.length;
+  renderWanted();
+  renderAdvice();
+}
+
+function renderWanted() {
+  $("wl").innerHTML = wanted.map((w, i) => `<span class="chip" data-rmw="${i}">${esc(w.label)}</span>`).join("") ||
+    `<span class="muted">${T("Pick up to 6 mods to get advice.", "Wybierz do 6 modów, żeby dostać podpowiedź.")}</span>`;
+}
+
+function renderAdvice() {
+  if (!wanted.length) { $("advice").innerHTML = ""; return; }
+  if (!V.advice.length) { $("advice").innerHTML = `<div class="muted">${V.reveal ? T("Pick a revealed mod first.", "Najpierw wybierz odkryty mod.") : T("No currency moves this item forward now.", "Żadna waluta teraz nie przybliża tego itemu.")}</div>`; return; }
+  $("advice").innerHTML = `<div class="muted" style="margin-bottom:4px">${T("You have", "Masz")} ${V.have}/${wanted.length}. ${T("One step of each:", "Jeden krok każdą walutą:")}</div>
+    <table><tr><th>${T("Currency", "Waluta")}</th><th class="n">${T("adds", "doda")}</th><th class="n">${T("loses", "zabierze")}</th><th class="n">${T("price", "cena")}</th><th></th></tr>
+    ${V.advice.map(a => `<tr><td>${esc(a.action)}${a.omens.length ? `<div class="muted">+ ${esc(a.omens.join(", "))}</div>` : ""}</td>
+      <td class="n ${a.gain_pct ? "up" : ""}">${a.gain_pct}%</td><td class="n ${a.lose_pct ? "down" : ""}">${a.lose_pct}%</td>
+      <td class="n">${a.price_divine != null ? a.price_divine + " div" : "?"}</td>
+      <td><button class="btn small" data-adv='${esc(JSON.stringify({action: a.action, omens: a.omens}))}'>${T("Use", "Użyj")}</button></td></tr>`).join("")}</table>
+    <div class="muted" style="margin-top:4px">${T("A quick estimate from 300 tries per row; prices from poe.ninja.", "Szybka ocena z 300 prób na wiersz; ceny z poe.ninja.")}</div>`;
+}
+
+async function step(path, body) {
+  $("err").textContent = "";
+  try { V = await api(`/api/sim/${V.id}/${path}`, body ?? {}); render(); } catch (e) { $("err").textContent = e.message; }
+}
+
+// ---- wanted mods
+function searchWanted() {
+  const q = $("wq").value.trim().toLowerCase();
+  if (!q || !pool) { $("wres").hidden = true; return; }
+  const rows = [];
+  for (const f of pool.families) for (const tr of f.tiers)
+    if (tr.text.toLowerCase().includes(q) && rows.length < 60) rows.push({f, tr});
+  $("wres").hidden = false;
+  $("wres").innerHTML = rows.map(({f, tr}, i) => `<div data-w="${i}">${esc(tr.text)} <span class="muted">${f.type === "Prefix" ? "P" : "S"} T${tr.tier} · lvl ${tr.level}${f.essence_only ? " · " + T("essence only", "tylko esencja") : ""}</span></div>`).join("");
+  $("wres")._rows = rows;
+}
+async function setWanted() {
+  V = await api(`/api/sim/${V.id}/want`, {wanted: wanted.map(w => ({group: w.group, type: w.type, min_level: w.min_level}))});
+  render();
+}
+
+document.addEventListener("click", async e => {
+  const el = e.target.closest("[data-base],[data-act],[data-choose],[data-reroll],[data-adv],[data-w],[data-rmw]");
+  if (!el) return;
+  const d = el.dataset;
+  if (d.base) return start(d.base);
+  if (d.act) { const a = V.actions.find(x => x.id === d.act); return step("act", {action: a.id, omens: omensFor(a)}); }
+  if (d.choose) return step("choose", {index: Number(d.choose)});
+  if (d.reroll) return step("choose", {reroll: true});
+  if (d.adv) { const a = JSON.parse(d.adv); return step("act", a); }
+  if (d.w !== undefined) {
+    const {f, tr} = $("wres")._rows[Number(d.w)];
+    if (wanted.length >= 6 || wanted.some(w => w.group === f.group && w.type === f.type)) return;
+    wanted.push({group: f.group, type: f.type, min_level: tr.level, label: `${tr.text} (T${tr.tier}+)`});
+    $("wq").value = ""; $("wres").hidden = true;
+    return setWanted();
+  }
+  if (d.rmw !== undefined) { wanted.splice(Number(d.rmw), 1); return setWanted(); }
+});
+$("undo").onclick = () => step("undo");
+$("reset").onclick = () => { $("main").hidden = true; V = null; $("q").value = ""; showBases(); };
+$("type").onchange = showBases;
+$("q").oninput = showBases;
+$("wq").oninput = searchWanted;
+
+const P = new URLSearchParams(location.search);
+loadBases().then(() => {
+  if (P.get("ilvl")) $("ilvl").value = P.get("ilvl");
+  if (P.get("base")) start(P.get("base"));
+});
+</script>
+</body>
+</html>

@@ -319,6 +319,7 @@ button.basebtn small { display: block; color: var(--muted); font-size: 12px; }
     <button data-tab="assistant" class="on" data-pl="Asystent">Assistant</button>
     <button data-tab="gear">Gear</button>
     <button data-tab="craft" data-pl="Kuźnia">Forge</button>
+    <button data-tab="sim" data-pl="Symulator">Simulator</button>
     <button data-tab="regex">Regex</button>
     <button data-tab="campaign" data-pl="Kampania">Campaign</button>
     <button data-tab="hotkeys" data-pl="Skróty">Hotkeys</button>
@@ -711,10 +712,15 @@ const views = {
             ${p.weights === "poe2db" ? `${T("Weights, mod families, essences and desecrated mods", "Wagi, rodziny modów, esencje i mody desecrated")}: <a target="_blank" href="https://poe2db.tw/us/${esc(p.poe2db_page)}#ModifiersCalc">poe2db (${esc(p.poe2db_page)})</a>.` : `<span class="neg">${T("No poe2db page for this base: equal weights from PoB's data.", "Brak strony poe2db dla tej bazy: równe wagi z danych PoB.")}</span>`}</p></div>
         <div class="forgeout">
           <div class="panel"><h2>${T("Goal", "Cel")}</h2><div id="cGoal"></div>
-            <div class="row" style="margin-top:10px;justify-content:center"><button id="btnRoutes">${T("Find a craft route", "Znajdź drogę craftu")}</button><button class="ghost" id="btnClear">${T("Clear", "Wyczyść")}</button></div></div>
+            <div class="row" style="margin-top:10px;justify-content:center"><button id="btnRoutes">${T("Find a craft route", "Znajdź drogę craftu")}</button><button class="ghost" id="btnClear">${T("Clear", "Wyczyść")}</button><button class="ghost" id="btnSim">${T("Try it in the simulator", "Spróbuj w symulatorze")}</button></div></div>
           <div class="panel" id="cRoutesPanel"><h2>${T("Craft routes", "Drogi craftu")}</h2><div id="cRoutes"><p class="muted">${T("Pick mods and click “Find a craft route”.", "Zaznacz mody i kliknij „Znajdź drogę craftu”.")}</p></div></div></div>`;
       $("#cModFind").oninput = e => { c.filter = e.target.value; drawMods(); };
       $("#btnClear").onclick = () => { c.wanted = {}; drawMods(); };
+      $("#btnSim").onclick = () => {
+        state.simBase = c.base; state.simIlvl = c.ilvl;
+        state.simWant = Object.entries(c.wanted).map(([k, w]) => { const [type, group] = k.split("|"); return {type, group, min_level: w.min_level || 0}; });
+        state.tab = "sim"; render(); window.scrollTo({top: 0});
+      };
       $("#btnRoutes").onclick = e => busy(e.target, async () => {
         $("#cRoutes").innerHTML = `<p class="muted"><span class="busy"></span> ${T("Simulating craft routes (up to ~10 s)…", "Symuluję drogi craftu (do ~10 s)…")}</p>`;
         try { await findRoutes(); } catch (err) { $("#cRoutes").innerHTML = `<p class="neg">${T("Error", "Błąd")}: ${esc(err.message)}</p>`; throw err; }
@@ -1229,6 +1235,12 @@ views.campaign = async el => {
   el.innerHTML = `<iframe src="/overlay/campaign?full=1" title="Campaign" style="width:100%;height:calc(100vh - 170px);min-height:560px;border:0;border-radius:6px;background:var(--bg)"></iframe>`;
 };
 
+views.sim = async el => {
+  const q = state.simBase ? `?base=${encodeURIComponent(state.simBase)}&ilvl=${state.simIlvl || 82}&want=${encodeURIComponent(JSON.stringify(state.simWant || []))}` : "";
+  state.simBase = null; state.simWant = null;
+  el.innerHTML = `<iframe src="/overlay/sim${q}" title="Simulator" style="width:100%;height:calc(100vh - 170px);min-height:620px;border:0;border-radius:6px;background:var(--bg)"></iframe>`;
+};
+
 views.hotkeys = async el => {
   el.innerHTML = `<iframe src="/overlay/settings" title="Hotkeys" style="width:100%;height:calc(100vh - 170px);min-height:560px;border:0;border-radius:6px;background:var(--bg)"></iframe>`;
 };
@@ -1237,7 +1249,7 @@ views.hotkeys = async el => {
 async function render() {
   const el = $("#view");
   document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === state.tab));
-  if (!state.loaded && !["search", "craft", "regex", "campaign", "hotkeys"].includes(state.tab)) { el.innerHTML = `<div class="panel empty"><b>${T("Welcome, exile", "Witaj, wygnańcze")}</b>${T("Paste a Path of Building code or import a character from poe.ninja.", "Wklej kod buildu z Path of Building albo zaimportuj postać z poe.ninja.")}</div>`; return; }
+  if (!state.loaded && !["search", "craft", "regex", "campaign", "hotkeys", "sim"].includes(state.tab)) { el.innerHTML = `<div class="panel empty"><b>${T("Welcome, exile", "Witaj, wygnańcze")}</b>${T("Paste a Path of Building code or import a character from poe.ninja.", "Wklej kod buildu z Path of Building albo zaimportuj postać z poe.ninja.")}</div>`; return; }
   el.innerHTML = `<div class="panel"><span class="busy"></span> ${T("Calculating in Path of Building…", "Liczę w Path of Building…")}</div>`;
   try { await views[state.tab](el); } catch (e) { el.innerHTML = `<div class="panel"><b class="neg">${T("Error", "Błąd")}:</b> ${esc(e.message)}</div>`; }
 }

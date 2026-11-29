@@ -603,7 +603,7 @@ def _already_running(url: str) -> bool:
 
 # ---- overlays (the desktop app shows these pages in always-on-top windows) ----------------------------
 OVERLAYS = {"price": "overlay-price.html", "regex": "regex.html", "campaign": "overlay-campaign.html",
-            "settings": "settings.html"}
+            "settings": "settings.html", "sim": "simulator.html"}
 
 
 @app.get("/overlay/{name}")
@@ -735,6 +735,65 @@ def desktop_settings_save(payload: dict = Body(...)):
             cfg[k] = new[k]
     config.save_settings(cfg)
     return desktop_settings()
+
+
+def _sim(sid: str, fn=None):
+    """Run fn on a simulator session and return its view (400 with the reason when the step is not allowed)."""
+    from soe.items import simulator
+    try:
+        sim = simulator.get(sid)
+    except KeyError:
+        return JSONResponse({"error": t("This simulation expired: start a new one.",
+                                        "Ta symulacja wygasła: zacznij nową.")}, status_code=404)
+    try:
+        with session.lock:
+            if fn:
+                fn(sim)
+            return sim.view()
+    except ValueError as e:
+        return JSONResponse({"error": str(e)}, status_code=400)
+
+
+@app.post("/api/sim/new")
+def sim_new(payload: dict = Body(...)):
+    from soe.items import simulator
+    try:
+        sim = simulator.new(session.kb, payload["base"], int(payload.get("ilvl") or 82))
+    except ValueError as e:
+        return JSONResponse({"error": str(e)}, status_code=400)
+    if payload.get("wanted"):
+        sim.set_wanted(payload["wanted"])
+    return sim.view()
+
+
+@app.get("/api/sim/{sid}")
+def sim_view(sid: str):
+    return _sim(sid)
+
+
+@app.post("/api/sim/{sid}/act")
+def sim_act(sid: str, payload: dict = Body(...)):
+    return _sim(sid, lambda s: s.act(payload["action"], payload.get("omens") or []))
+
+
+@app.post("/api/sim/{sid}/choose")
+def sim_choose(sid: str, payload: dict = Body(...)):
+    return _sim(sid, lambda s: s.choose(payload.get("index"), bool(payload.get("reroll"))))
+
+
+@app.post("/api/sim/{sid}/undo")
+def sim_undo(sid: str):
+    return _sim(sid, lambda s: s.undo())
+
+
+@app.post("/api/sim/{sid}/reset")
+def sim_reset(sid: str):
+    return _sim(sid, lambda s: s.reset())
+
+
+@app.post("/api/sim/{sid}/want")
+def sim_want(sid: str, payload: dict = Body(...)):
+    return _sim(sid, lambda s: s.set_wanted(payload.get("wanted") or []))
 
 
 def main(host: str = "127.0.0.1", port: int = 8770, open_browser: bool = False):
