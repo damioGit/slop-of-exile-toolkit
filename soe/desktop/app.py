@@ -362,7 +362,10 @@ class Desktop:
     def bind_hotkeys(self):
         import keyboard
 
-        keyboard.unhook_all_hotkeys()
+        try:
+            keyboard.unhook_all_hotkeys()
+        except AttributeError:
+            pass  # keyboard 0.13: fails when no hotkey was added yet (nothing to remove)
         hk = self.cfg["hotkeys"]
         if hk.get("price"):
             keyboard.add_hotkey(hk["price"], lambda: threading.Thread(target=self.price_check, daemon=True).start())
