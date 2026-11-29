@@ -318,6 +318,7 @@ button.basebtn small { display: block; color: var(--muted); font-size: 12px; }
   <nav class="tabs" id="tabs">
     <button data-tab="assistant" class="on" data-pl="Asystent">Assistant</button>
     <button data-tab="gear">Gear</button>
+    <button data-tab="upgrade" data-pl="Ulepszenia">Upgrade</button>
     <button data-tab="craft" data-pl="Kuźnia">Forge</button>
     <button data-tab="sim" data-pl="Symulator">Simulator</button>
     <button data-tab="regex">Regex</button>
@@ -1249,6 +1250,10 @@ views.economy = async el => {
 
 views.filter = async el => {
   el.innerHTML = `<iframe src="/overlay/filter" title="Loot filter" style="width:100%;height:calc(100vh - 170px);min-height:620px;border:0;border-radius:6px;background:var(--bg)"></iframe>`;
+};
+
+views.upgrade = async el => {
+  el.innerHTML = `<iframe src="/overlay/upgrade" title="Quick Upgrade" style="width:100%;height:calc(100vh - 170px);min-height:620px;border:0;border-radius:6px;background:var(--bg)"></iframe>`;
 };
 
 views.hotkeys = async el => {

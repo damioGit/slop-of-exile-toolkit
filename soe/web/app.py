@@ -604,7 +604,7 @@ def _already_running(url: str) -> bool:
 # ---- overlays (the desktop app shows these pages in always-on-top windows) ----------------------------
 OVERLAYS = {"price": "overlay-price.html", "regex": "regex.html", "campaign": "overlay-campaign.html",
             "settings": "settings.html", "sim": "simulator.html", "economy": "economy.html",
-            "filter": "lootfilter.html"}
+            "filter": "lootfilter.html", "upgrade": "quickupgrade.html"}
 
 
 @app.get("/overlay/{name}")
@@ -888,6 +888,32 @@ def filter_test(payload: dict = Body(...)):
         return JSONResponse({"error": t("Paste an item (Ctrl+C in game) or price-check one first.",
                                         "Wklej item (Ctrl+C w grze) albo najpierw go wyceń.")}, status_code=400)
     return _filter(lambda: F.test_item(payload["name"], text, payload.get("area_level"), session.kb))
+
+
+@app.post("/api/quick_upgrade")
+def quick_upgrade(payload: dict = Body(...)):
+    """Trade listings for a slot with the stats this build values most, under a budget, measured in PoB."""
+    from soe.prices import quickupgrade, trade
+    if not session.base:
+        return JSONResponse({"error": t("Load your build first.", "Najpierw wczytaj build.")}, status_code=400)
+    try:
+        return locked(quickupgrade.search, session, payload["slot"], payload.get("budget_divine"),
+                      _goals(payload.get("damage", 1), payload.get("survive", 1)))
+    except trade.TradeError as e:
+        return JSONResponse({"error": str(e)}, status_code=400)
+
+
+@app.get("/api/quick_upgrade/slots")
+def quick_upgrade_slots():
+    from soe.prices import quickupgrade
+    if not session.base:
+        return {"slots": [], "loaded": False}
+    out = []
+    for s_ in quickupgrade.SLOTS:
+        it = session.item(s_)
+        if it:
+            out.append({"slot": s_, "item": it.get("name") or it.get("base")})
+    return {"slots": out, "loaded": True}
 
 
 def main(host: str = "127.0.0.1", port: int = 8770, open_browser: bool = False):

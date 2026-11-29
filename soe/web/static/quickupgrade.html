@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quick Upgrade</title>
+<style>
+:root {
+  --bg: #0d0b09; --panel: #18130f; --panel-2: #211a14; --panel-3: #2a2119; --line: #3a2f22; --line-2: #5a4630;
+  --text: #e3d9c6; --muted: #9d907b; --gold: #c8aa6e; --gold-2: #e7cf95; --on-gold: #1a130b;
+  --good: #6cc28a; --bad: #e0675d; --warn: #e2b14a; --info: #7fa9de;
+  --sans: "Segoe UI", system-ui, sans-serif; --mono: ui-monospace, "Cascadia Code", Consolas, monospace;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 var(--sans); }
+.wrap { max-width: 1100px; margin: 0 auto; padding: 16px max(16px, env(safe-area-inset-right, 0px)) 32px max(16px, env(safe-area-inset-left, 0px)); }
+h1 { font-size: 20px; margin: 0 0 2px; color: var(--gold-2); font-weight: 600; }
+.sub { color: var(--muted); margin: 0 0 12px; max-width: 85ch; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 12px; margin-bottom: 12px; min-width: 0; }
+.card h3 { margin: 0 0 8px; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+input[type=number] { background: var(--panel-3); color: var(--text); border: 1px solid var(--line); border-radius: 4px; padding: 6px 8px; font: inherit; width: 90px; }
+.btn { background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: 4px; padding: 6px 12px; cursor: pointer; font: inherit; }
+.btn.on { border-color: var(--gold); color: var(--gold-2); }
+.btn.primary { background: var(--gold); color: var(--on-gold); border-color: var(--gold); }
+.btn:disabled { opacity: .5; cursor: default; }
+.muted { color: var(--muted); font-size: 12px; }
+.err { color: var(--bad); } .up { color: var(--good); } .down { color: var(--bad); }
+.tbl { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+th { text-align: left; color: var(--muted); font-weight: 600; font-size: 11px; padding: 4px 6px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+td { padding: 4px 6px; border-bottom: 1px solid rgba(255,255,255,.03); vertical-align: top; }
+td.n { text-align: right; font-family: var(--mono); font-size: 12px; white-space: nowrap; }
+.mods { font-size: 12px; color: #a9a9ff; }
+.chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.chip { font-size: 11px; padding: 0 7px; border: 1px solid var(--line-2); border-radius: 9px; color: var(--muted); }
+a { color: var(--info); }
+details summary { cursor: pointer; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Quick Upgrade</h1>
+  <p class="sub" data-pl="Szuka na trade itemów ze statami, które Twój build ceni najbardziej (zmierzone w PoB), zachowując kluczowe mody obecnego itemu. Każda oferta jest wkładana w Twój slot w PoB i sortowana po realnym zysku. Bez logowania na trade.">Searches the trade site for items with the stats your build values most (measured in PoB), keeping your current item's key mods. Every listing goes into your slot in PoB and is ranked by the real gain. No trade login needed.</p>
+  <div class="card">
+    <div class="row">
+      <label class="muted"><span data-pl="Budżet na item">Budget per item</span> <input type="number" id="budget" value="5" min="0" step="0.5"> div</label>
+      <label class="muted"><span data-pl="Ważniejsze">Weigh</span>
+        <select id="goal" style="background:var(--panel-3);color:var(--text);border:1px solid var(--line);border-radius:4px;padding:5px">
+          <option value="1,1" data-pl="obrażenia i przeżywalność">damage and survival</option>
+          <option value="2,1" data-pl="obrażenia">damage</option>
+          <option value="1,2" data-pl="przeżywalność">survival</option>
+        </select></label>
+      <button class="btn primary" id="all" data-pl="Sprawdź wszystkie sloty">Check every slot</button>
+      <span class="muted" id="status"></span>
+    </div>
+    <div class="row" id="slots" style="margin-top:8px"></div>
+  </div>
+  <div class="card" id="bestCard" hidden>
+    <h3 data-pl="Najlepsze na divine">Best per divine</h3>
+    <div class="tbl" id="best"></div>
+  </div>
+  <div id="out"></div>
+</div>
+<script>
+let LANG = "en";
+try { LANG = localStorage.getItem("soe-lang") || ((navigator.language || "").toLowerCase().startsWith("pl") ? "pl" : "en"); } catch (e) {}
+function T(en, pl) { return LANG === "pl" ? pl : en; }
+if (LANG === "pl") document.querySelectorAll("[data-pl]").forEach(el => { el.textContent = el.dataset.pl; });
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+const results = {};
+let slots = [], busy = false;
+
+async function api(path, body) {
+  const opt = body === undefined ? {headers: {"X-SOE-Lang": LANG}} :
+    {method: "POST", headers: {"Content-Type": "application/json", "X-SOE-Lang": LANG}, body: JSON.stringify(body)};
+  const r = await fetch(path, opt);
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.error || r.status);
+  return j;
+}
+const pct = v => v == null ? "–" : `<span class="${v > 0.05 ? "up" : v < -0.05 ? "down" : ""}">${v > 0 ? "+" : ""}${v.toFixed(1)}%</span>`;
+
+function renderSlots() {
+  $("slots").innerHTML = slots.map(s => `<button class="btn ${results[s.slot] ? "on" : ""}" data-slot="${esc(s.slot)}" title="${esc(s.item || "")}">${esc(s.slot)}</button>`).join("") ||
+    `<span class="err">${T("Load your build in the Hub first.", "Najpierw wczytaj build w głównym oknie.")}</span>`;
+}
+
+function slotHtml(r) {
+  if (r.error) return `<div class="card"><h3>${esc(r.slot)}</h3><div class="err">${esc(r.error)}</div></div>`;
+  const items = r.items || [];
+  return `<div class="card"><h3>${esc(r.slot)} · ${r.found} ${T("listed", "ofert")}${r.link ? ` · <a href="${esc(r.link)}" target="_blank" rel="noopener">${T("open on trade", "otwórz na trade")}</a>` : ""}</h3>
+    <div class="chips" style="margin-bottom:6px">${(r.weights || []).map(w => `<span class="chip">${esc(w.stat)}</span>`).join("")}
+      ${(r.kept || []).map(k => `<span class="chip" style="color:var(--gold-2)">${T("keeps", "zachowuje")}: ${esc(k.mod)}</span>`).join("")}</div>
+    ${items.length ? `<div class="tbl"><table><tr><th>Item</th><th>${T("Price", "Cena")}</th><th>DPS</th><th>EHP</th><th>${T("Score", "Wynik")}</th><th>${T("per div", "na div")}</th></tr>
+      ${items.map(i => `<tr><td><details><summary>${esc(i.name)}${i.corrupted ? ` <span class="err">${T("corrupted", "skażony")}</span>` : ""}</summary>
+        <div class="mods">${i.mods.map(esc).join("<br>")}</div></details></td>
+        <td class="n">${esc(i.price)}</td><td class="n">${pct(i.dps_pct)}</td><td class="n">${pct(i.ehp_pct)}</td>
+        <td class="n">${pct(i.score)}</td><td class="n">${i.gain_per_divine != null ? i.gain_per_divine : "–"}</td></tr>`).join("")}</table></div>` :
+      `<div class="muted">${esc(r.note || "")}</div>`}
+    ${items.length && !r.upgrades ? `<div class="muted" style="margin-top:6px">${T("Nothing here beats your current item at this budget.", "Nic tutaj nie bije Twojego obecnego itemu w tym budżecie.")}</div>` : ""}</div>`;
+}
+
+function render() {
+  renderSlots();
+  const order = slots.map(s => s.slot).filter(s => results[s]);
+  $("out").innerHTML = order.map(s => slotHtml(results[s])).join("");
+  const best = order.map(s => (results[s].items || []).filter(i => i.score > 1)[0] && {slot: s, ...(results[s].items || []).filter(i => i.score > 1).sort((a, b) => (b.gain_per_divine || 0) - (a.gain_per_divine || 0))[0]}).filter(Boolean)
+    .sort((a, b) => (b.gain_per_divine || 0) - (a.gain_per_divine || 0));
+  $("bestCard").hidden = !best.length;
+  $("best").innerHTML = `<table><tr><th>Slot</th><th>Item</th><th>${T("Price", "Cena")}</th><th>${T("Score", "Wynik")}</th><th>${T("per div", "na div")}</th></tr>
+    ${best.map(b => `<tr><td>${esc(b.slot)}</td><td>${esc(b.name)}</td><td class="n">${esc(b.price)}</td><td class="n">${pct(b.score)}</td><td class="n">${b.gain_per_divine ?? "–"}</td></tr>`).join("")}</table>`;
+}
+
+async function check(slot) {
+  const [damage, survive] = $("goal").value.split(",").map(Number);
+  $("status").textContent = `${T("Searching", "Szukam")}: ${slot}…`;
+  try { results[slot] = await api("/api/quick_upgrade", {slot, budget_divine: Number($("budget").value) || null, damage, survive}); }
+  catch (e) { results[slot] = {slot, error: e.message}; }
+  $("status").textContent = "";
+  render();
+}
+
+document.addEventListener("click", async e => {
+  const b = e.target.closest("[data-slot]");
+  if (b && !busy) { busy = true; await check(b.dataset.slot); busy = false; }
+});
+$("all").onclick = async () => {
+  if (busy) return;
+  busy = true; $("all").disabled = true;
+  for (const s of slots) {
+    await check(s.slot);
+    await new Promise(r => setTimeout(r, 1500));  // the trade site limits requests: one slot at a time
+  }
+  busy = false; $("all").disabled = false;
+};
+api("/api/quick_upgrade/slots").then(r => { slots = r.slots; render(); });
+</script>
+</body>
+</html>
