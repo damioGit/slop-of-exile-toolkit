@@ -240,12 +240,12 @@ def check(text: str, session=None, prices=None, use_trade: bool = True, lock=Non
             impact = build_impact(item, session)
     else:
         impact = build_impact(item, session)
-    res = {"item": item, "price": price, "build": impact, "checked_at": int(time.time())}
+    res = {"item": item, "price": price, "build": impact, "checked_at": int(time.time()), "raw": text}
     # the same item again moves to the top instead of filling the history
     HISTORY[:] = [h for h in HISTORY if h["raw"] != text]
     HISTORY.insert(0, {"name": item["name"], "base": item["base"], "rarity": item["rarity"],
                        "text": price.get("text"), "source": price.get("source"), "at": res["checked_at"],
-                       "raw": text})
+                       "divine": price.get("divine"), "raw": text})
     del HISTORY[HISTORY_MAX:]
     return res
 

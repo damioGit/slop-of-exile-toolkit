@@ -44,9 +44,13 @@ Principles:
 9. **Loot filter editor** (done: (SoE) copy with poe.ninja tiers refreshed hourly, block editor, "which block catches this item"): read/write `.filter` files, tiers by poe.ninja price, refresh on a timer, reload.
 10. **Quick Upgrade** (done: Upgrade tab; count search because weighted trade searches need a login): trade searches weighted by the build (stat weights we already compute), each result measured in PoB.
 
+### Before 1.0: the swap framework
+When 1.0 lands everything can change: tree, uniques, mods, bases, campaign, trade stats, crafting rules. One command and one
+panel check every data source, rebuild what changed and report what broke (see docs/launch-1.0.md).
+
 ### Phase 3: depth
 11. Passive tree planner (done: click a passive for its path and PoB gain, take/refund, copy the PoB code; atlas tree not yet: PoB has no atlas data), build import from poe.ninja (exists), PoB code export.
-12. Instilling calculator (done: every notable measured in PoB, emotion prices, "what do my emotions give"), rune and soul core rewards, Well of Souls helper, Ritual reward values.
+12. Instilling calculator (done: every notable measured in PoB, emotion prices, "what do my emotions give"), Well of Souls helper (done: options, chances and PoB value), reward windows (done without OCR: list mode in the price overlay, Ctrl+D each reward). OCR scanning of reward windows: maybe later, opt-in.
 13. Notes and whiteboard overlays, selection wheel.
 14. Guides: our own short guides plus links; no 1.8 GB of videos.
 

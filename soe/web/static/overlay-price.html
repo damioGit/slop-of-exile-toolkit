@@ -68,6 +68,7 @@ td { padding: 1px 0; } td.n { text-align: right; font-family: var(--mono); font-
 <div class="box">
   <div class="bar pywebview-drag-region">
     <span class="title" data-pl="Wycena">Price check</span>
+    <button id="btnList" title="List mode: rewards side by side (Ritual, runes)" data-pl-title="Tryb listy: nagrody obok siebie (Ritual, runy)">☰</button>
     <button id="btnHub" title="Open the main window" data-pl-title="Otwórz główne okno">⌂</button>
     <button id="btnClose" title="Close (Esc)" data-pl-title="Zamknij (Esc)">✕</button>
   </div>
@@ -177,7 +178,26 @@ function renderHistory() {
   return h + `</div>`;
 }
 
+let listMode = false;
+try { listMode = localStorage.getItem("soe-price-list") === "1"; } catch (e) {}
+
+function renderList(cur) {
+  // reward windows (Ritual, rune rewards): Ctrl+D on each option, then compare them here, best first
+  const rows = history.slice().sort((a, b) => (b.divine ?? -1) - (a.divine ?? -1));
+  const total = rows.reduce((s, r) => s + (r.divine || 0), 0);
+  let h = `<div class="row"><span class="score">${T("Compared items", "Porównane itemy")} (${rows.length})</span>
+    <button class="chip" id="clearList" style="cursor:pointer;background:none">${T("clear", "wyczyść")}</button></div><div class="sec hist">`;
+  for (const r of rows)
+    h += `<div data-hist="${r.i}" style="${cur && r.raw === cur ? "background:rgba(200,170,110,.12)" : ""}"><span class="h-name r-${esc(r.rarity)}">${esc(r.name)}</span><span class="h-price">${esc(r.text || "–")}</span></div>`;
+  h += `</div><div class="src" style="margin-top:6px">${T("Hover each reward and press the price hotkey; the best is on top.", "Najedź na każdą nagrodę i wciśnij skrót wyceny; najlepsza jest na górze.")}${total ? ` · ${T("sum", "suma")} ${total.toFixed(2)} div` : ""}</div>`;
+  out.innerHTML = h;
+  const c = document.getElementById("clearList");
+  if (c) c.onclick = async () => { await fetch("/api/pricecheck/history/clear", {method: "POST"}); history = []; renderList(); };
+  fit();
+}
+
 function render(res) {
+  if (listMode) { renderList(res.raw); return; }
   const it = res.item;
   const name = it.name === it.base ? esc(it.name) : `${esc(it.name)}`;
   let h = `<div class="name r-${esc(it.rarity)}">${name}</div>`;
@@ -239,6 +259,12 @@ document.addEventListener("paste", e => {
 });
 document.addEventListener("keydown", e => { if (e.key === "Escape") hide(); });
 document.getElementById("btnClose").onclick = hide;
+document.getElementById("btnList").onclick = async () => {
+  listMode = !listMode;
+  try { localStorage.setItem("soe-price-list", listMode ? "1" : "0"); } catch (e) {}
+  await loadHistory();
+  listMode ? renderList() : showEmpty();
+};
 document.getElementById("btnHub").onclick = () => { const d = desk(); d ? d.open_hub() : window.open("/", "_blank"); };
 out.addEventListener("click", e => {
   const a = e.target.closest("[data-link]");

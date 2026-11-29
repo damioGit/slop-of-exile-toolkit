@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Well of Souls</title>
+<style>
+:root {
+  --bg: #0d0b09; --panel: #18130f; --panel-2: #211a14; --panel-3: #2a2119; --line: #3a2f22; --line-2: #5a4630;
+  --text: #e3d9c6; --muted: #9d907b; --gold: #c8aa6e; --gold-2: #e7cf95; --on-gold: #1a130b;
+  --good: #6cc28a; --bad: #e0675d; --des: #c58adf;
+  --sans: "Segoe UI", system-ui, sans-serif; --mono: ui-monospace, "Cascadia Code", Consolas, monospace;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 var(--sans); }
+.wrap { max-width: 1000px; margin: 0 auto; padding: 16px max(16px, env(safe-area-inset-right, 0px)) 32px max(16px, env(safe-area-inset-left, 0px)); }
+h1 { font-size: 20px; margin: 0 0 2px; color: var(--gold-2); font-weight: 600; }
+.sub { color: var(--muted); margin: 0 0 12px; max-width: 85ch; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 12px; margin-bottom: 12px; min-width: 0; }
+.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+textarea { width: 100%; min-height: 110px; background: var(--panel-3); color: var(--text); border: 1px solid var(--line); border-radius: 4px; padding: 8px; font: 12px var(--mono); }
+select { background: var(--panel-3); color: var(--text); border: 1px solid var(--line); border-radius: 4px; padding: 6px 8px; font: inherit; }
+.btn { background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: 4px; padding: 6px 12px; cursor: pointer; font: inherit; }
+.btn.primary { background: var(--gold); color: var(--on-gold); border-color: var(--gold); }
+.muted { color: var(--muted); font-size: 12px; }
+.err { color: var(--bad); } .up { color: var(--good); } .down { color: var(--bad); }
+.big { font-size: 22px; font-weight: 700; color: var(--gold-2); }
+.tbl { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+th { text-align: left; color: var(--muted); font-weight: 600; font-size: 11px; padding: 4px 6px; border-bottom: 1px solid var(--line); }
+td { padding: 3px 6px; border-bottom: 1px solid rgba(255,255,255,.03); }
+td.n { text-align: right; font-family: var(--mono); font-size: 12px; white-space: nowrap; }
+.des { color: var(--des); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Well of Souls</h1>
+  <p class="sub" data-pl="Co kość może odkryć na tym itemie, jak często dany mod trafi do 3 opcji i ile daje Twojemu buildowi (w PoB, ten sam item z modem vs bez niego).">What a bone can reveal on this item, how often each mod is among the three options, and what it gives your build (in PoB: the same item with the mod vs without it).</p>
+  <div class="card">
+    <textarea id="text" placeholder="Ctrl+C on the rare item in game, paste here" data-pl-ph="Ctrl+C na rzadkim itemie w grze, wklej tutaj"></textarea>
+    <div class="row" style="margin-top:8px">
+      <button class="btn" id="last" data-pl="Ostatnio wyceniony item">Last price-checked item</button>
+      <select id="bone"></select>
+      <select id="side">
+        <option value="" data-pl="dowolna strona">any side</option>
+        <option value="Prefix" data-pl="prefiks (Sinistral Necromancy)">prefix (Sinistral Necromancy)</option>
+        <option value="Suffix" data-pl="sufiks (Dextral Necromancy)">suffix (Dextral Necromancy)</option>
+      </select>
+      <button class="btn primary" id="go" data-pl="Sprawdź">Check</button>
+    </div>
+    <div id="msg" class="muted" style="margin-top:6px"></div>
+  </div>
+  <div id="out"></div>
+</div>
+<script>
+let LANG = "en";
+try { LANG = localStorage.getItem("soe-lang") || ((navigator.language || "").toLowerCase().startsWith("pl") ? "pl" : "en"); } catch (e) {}
+function T(en, pl) { return LANG === "pl" ? pl : en; }
+if (LANG === "pl") {
+  document.querySelectorAll("[data-pl]").forEach(el => { el.textContent = el.dataset.pl; });
+  document.querySelectorAll("[data-pl-ph]").forEach(el => { el.placeholder = el.dataset.plPh; });
+}
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+const pct = v => v == null ? "–" : `<span class="${v > 0.05 ? "up" : v < -0.05 ? "down" : ""}">${v > 0 ? "+" : ""}${v.toFixed(1)}%</span>`;
+async function post(path, body) {
+  const r = await fetch(path, {method: "POST", headers: {"Content-Type": "application/json", "X-SOE-Lang": LANG}, body: JSON.stringify(body)});
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.error || r.status);
+  return j;
+}
+async function bones(last) {
+  try {
+    const r = await post("/api/well/bones", last ? {last: true} : {text: $("text").value});
+    if (last) $("text").value = r.text;
+    $("bone").innerHTML = r.bones.map(b => `<option>${esc(b)}</option>`).join("");
+    $("msg").textContent = r.bones.length ? "" : T("No bone fits this item.", "Żadna kość nie pasuje do tego itemu.");
+  } catch (e) { $("msg").innerHTML = `<span class="err">${esc(e.message)}</span>`; }
+}
+$("last").onclick = () => bones(true);
+$("text").addEventListener("change", () => bones(false));
+$("text").addEventListener("paste", () => setTimeout(() => bones(false), 50));
+$("go").onclick = async () => {
+  $("out").innerHTML = `<div class="card muted">${T("Drawing options and measuring them in PoB…", "Losuję opcje i liczę je w PoB…")}</div>`;
+  try {
+    const r = await post("/api/well/analyse", {text: $("text").value, bone: $("bone").value, side: $("side").value});
+    const rows = r.options.slice().sort((a, b) => (b.score ?? -1e9) - (a.score ?? -1e9) || b.chance_pct - a.chance_pct);
+    $("out").innerHTML = `<div class="card">
+      ${r.measured ? `<div class="row"><span class="big">${r.chance_good_pct}%</span><span>${T("chance that one of the three options is worth taking", "szansy, że jedna z trzech opcji jest warta wzięcia")} (${r.good_count} ${T("good mods", "dobrych modów")})</span></div>
+        <div class="muted">${T("With Omen of Abyssal Echoes (one reroll)", "Z Omen of Abyssal Echoes (jedno przelosowanie)")}: ${r.chance_good_with_echoes_pct}% · ${T("slot", "slot")}: ${esc(r.slot)}</div>`
+        : `<div class="muted">${T("Load your build to see what each option is worth.", "Wczytaj build, żeby zobaczyć, ile daje każda opcja.")}</div>`}
+      <div class="tbl" style="margin-top:8px"><table><tr><th>Mod</th><th>${T("Side", "Strona")}</th><th>${T("In the 3 options", "W 3 opcjach")}</th><th>DPS</th><th>EHP</th><th>${T("Score", "Wynik")}</th></tr>
+      ${rows.map(o => `<tr><td class="${o.desecrated_only ? "des" : ""}">${esc(o.text)}</td><td>${o.type === "Prefix" ? "P" : "S"}</td><td class="n">${o.chance_pct}%</td>
+        <td class="n">${pct(o.dps_pct)}</td><td class="n">${pct(o.ehp_pct)}</td><td class="n">${pct(o.score)}</td></tr>`).join("")}</table></div>
+      <p class="muted">${esc(r.note)} ${T("Purple = only from desecration.", "Fioletowe = tylko z desecration.")}</p></div>`;
+  } catch (e) { $("out").innerHTML = `<div class="card err">${esc(e.message)}</div>`; }
+};
+</script>
+</body>
+</html>

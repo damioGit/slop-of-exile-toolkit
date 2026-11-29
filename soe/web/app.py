@@ -604,7 +604,8 @@ def _already_running(url: str) -> bool:
 # ---- overlays (the desktop app shows these pages in always-on-top windows) ----------------------------
 OVERLAYS = {"price": "overlay-price.html", "regex": "regex.html", "campaign": "overlay-campaign.html",
             "settings": "settings.html", "sim": "simulator.html", "economy": "economy.html",
-            "filter": "lootfilter.html", "upgrade": "quickupgrade.html", "instill": "instill.html"}
+            "filter": "lootfilter.html", "upgrade": "quickupgrade.html", "instill": "instill.html",
+            "well": "wellofsouls.html"}
 
 
 @app.get("/overlay/{name}")
@@ -629,7 +630,14 @@ def pricecheck(payload: dict = Body(...)):
 @app.get("/api/pricecheck/history")
 def pricecheck_history():
     from soe.prices import pricecheck as pc
-    return {"history": [{k: v for k, v in h.items() if k != "raw"} | {"i": i} for i, h in enumerate(pc.HISTORY)]}
+    return {"history": [{k: v for k, v in h.items()} | {"i": i} for i, h in enumerate(pc.HISTORY)]}
+
+
+@app.post("/api/pricecheck/history/clear")
+def pricecheck_clear():
+    from soe.prices import pricecheck as pc
+    pc.HISTORY.clear()
+    return {"history": []}
 
 
 @app.get("/api/pricecheck/history/{i}")
@@ -935,6 +943,36 @@ def instill_lookup(emotions: str):
     rows = instill.lookup(tv, em)
     p = default_prices()
     return {"emotions": instill.ORDER, "items": [{**r, "cost": instill.cost(p, r["recipe"])} for r in rows]}
+
+
+def _item_text(payload: dict) -> str:
+    from soe.prices import pricecheck as pc
+    text = payload.get("text") or (pc.HISTORY[0]["raw"] if pc.HISTORY and payload.get("last") else "")
+    if not text:
+        raise ValueError(t("Paste an item (Ctrl+C in game) or price-check one first.",
+                           "Wklej item (Ctrl+C w grze) albo najpierw go wyceń."))
+    return text
+
+
+@app.post("/api/well/bones")
+def well_bones(payload: dict = Body(...)):
+    from soe.items import wellofsouls
+    try:
+        text = _item_text(payload)
+        return {"bones": wellofsouls.bones_for(session.kb, text), "text": text}
+    except ValueError as e:
+        return JSONResponse({"error": str(e)}, status_code=400)
+
+
+@app.post("/api/well/analyse")
+def well_analyse(payload: dict = Body(...)):
+    """What a bone can reveal on an item, how often, and what each option is worth to the loaded build."""
+    from soe.items import wellofsouls
+    try:
+        return wellofsouls.analyse(session.kb, _item_text(payload), payload["bone"], payload.get("side") or None,
+                                   session if session.base else None)
+    except ValueError as e:
+        return JSONResponse({"error": str(e)}, status_code=400)
 
 
 def main(host: str = "127.0.0.1", port: int = 8770, open_browser: bool = False):
