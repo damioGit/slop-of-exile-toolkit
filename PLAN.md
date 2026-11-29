@@ -41,7 +41,7 @@ Principles:
 7. Interactive **crafting simulator** (done: Simulator tab, "What next" odds per currency) on top of the Forge (apply currency step by step, history, undo), with the
    Forge's routes as its "what next" advice.
 8. **Economy** (done: categories, what moves, daily price history; no flip view, poe.ninja has no buy/sell spread): poe.ninja tables, early-league investment and flip view, price history.
-9. **Loot filter editor**: read/write `.filter` files, tiers by poe.ninja price, refresh on a timer, reload.
+9. **Loot filter editor** (done: (SoE) copy with poe.ninja tiers refreshed hourly, block editor, "which block catches this item"): read/write `.filter` files, tiers by poe.ninja price, refresh on a timer, reload.
 10. **Quick Upgrade**: trade searches weighted by the build (stat weights we already compute), each result measured in PoB.
 
 ### Phase 3: depth

@@ -40,6 +40,15 @@ Exiled Exchange 2 uses the same key: close it (or change one of the hotkeys) bef
 - [ ] Ticking a step by hand survives a restart of the app.
 - [ ] 1.0 changes the campaign (new acts/zones): zones the route does not know show "Not a campaign zone".
 
+## Loot filter
+
+- [ ] The Filter tab finds `Documents\My Games\Path of Exile 2`; "Make the copy" writes "<name> (SoE).filter".
+- [ ] The copy shows up in Options → Game → Item Filter and loads without errors.
+- [ ] A Divine Orb / a valuable unique drops with the tier S style (red text, white background, sound, red beam).
+- [ ] After an hourly refresh the game picks up the new tiers (re-select the filter if it does not).
+- [ ] An edited block (Hide, colours) looks in game as in the preview.
+- [ ] "Which block catches this item" agrees with what the game does for a few items.
+
 ## Hotkeys tab and chat
 
 - [ ] Changing a key in the Hotkeys tab and saving works at once ("The new keys work now").

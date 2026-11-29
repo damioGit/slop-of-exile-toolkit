@@ -603,7 +603,8 @@ def _already_running(url: str) -> bool:
 
 # ---- overlays (the desktop app shows these pages in always-on-top windows) ----------------------------
 OVERLAYS = {"price": "overlay-price.html", "regex": "regex.html", "campaign": "overlay-campaign.html",
-            "settings": "settings.html", "sim": "simulator.html", "economy": "economy.html"}
+            "settings": "settings.html", "sim": "simulator.html", "economy": "economy.html",
+            "filter": "lootfilter.html"}
 
 
 @app.get("/overlay/{name}")
@@ -831,6 +832,62 @@ def economy_movers(min_divine: float = 0.05):
 def economy_history(name: str):
     p, economy = _economy()
     return economy.history(p, name)
+
+
+def _filter(fn):
+    try:
+        return fn()
+    except ValueError as e:
+        return JSONResponse({"error": str(e)}, status_code=400)
+
+
+@app.get("/api/filter/files")
+def filter_files():
+    from soe.lootfilter import service as F
+    d = F.folder()
+    return {"folder": str(d), "found": d.is_dir(), "files": F.files(), "settings": F.settings()}
+
+
+@app.post("/api/filter/settings")
+def filter_settings(payload: dict = Body(...)):
+    from soe.lootfilter import service as F
+    cfg = F.settings()
+    for k in ("folder", "auto_refresh", "tiers"):
+        if k in payload:
+            cfg[k] = payload[k] or (None if k == "folder" else payload[k])
+    F.save_settings(cfg)
+    return filter_files()
+
+
+@app.post("/api/filter/copy")
+def filter_copy(payload: dict = Body(...)):
+    from soe.lootfilter import service as F
+    from soe.prices import default_prices
+    return _filter(lambda: F.make_copy(payload["source"], default_prices()))
+
+
+@app.get("/api/filter/blocks")
+def filter_blocks(name: str):
+    from soe.lootfilter import service as F
+    return _filter(lambda: F.summary(name))
+
+
+@app.post("/api/filter/edit")
+def filter_edit(payload: dict = Body(...)):
+    from soe.lootfilter import service as F
+    return _filter(lambda: F.edit(payload["name"], int(payload["i"]), payload.get("change") or {}))
+
+
+@app.post("/api/filter/test")
+def filter_test(payload: dict = Body(...)):
+    """Which block the game uses for an item (pasted text, or the last price-checked item)."""
+    from soe.lootfilter import service as F
+    from soe.prices import pricecheck as pc
+    text = payload.get("text") or (pc.HISTORY[0]["raw"] if pc.HISTORY and payload.get("last") else "")
+    if not text:
+        return JSONResponse({"error": t("Paste an item (Ctrl+C in game) or price-check one first.",
+                                        "Wklej item (Ctrl+C w grze) albo najpierw go wyceń.")}, status_code=400)
+    return _filter(lambda: F.test_item(payload["name"], text, payload.get("area_level"), session.kb))
 
 
 def main(host: str = "127.0.0.1", port: int = 8770, open_browser: bool = False):

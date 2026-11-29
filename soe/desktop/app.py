@@ -297,6 +297,18 @@ class Desktop:
             w.show()
         self.campaign_shown = not self.campaign_shown
 
+    def refresh_filter(self):
+        """Every hour: new poe.ninja prices into the price tiers of the toolkit's filter copy."""
+        from soe.lootfilter import service as F
+        from soe.prices import default_prices
+
+        while True:
+            try:
+                F.refresh(default_prices())
+            except Exception as e:
+                print("filter refresh failed:", e)
+            time.sleep(3600)
+
     def bind_hotkeys(self):
         import keyboard
 
@@ -341,6 +353,7 @@ class Desktop:
                 self.bind_hotkeys()
             except Exception as e:  # keyboard hooks need a normal desktop session
                 print("hotkeys not available:", e)
+            threading.Thread(target=self.refresh_filter, daemon=True, name="soe-filter").start()
         webview.start(after_start, private_mode=False, storage_path=str(ROOT / "data" / "user" / "webview"))
 
 
