@@ -17,6 +17,7 @@ body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.6 var(
   display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 16px; }
 @media (max-width: 720px) { .wrap { grid-template-columns: minmax(0, 1fr); } }
 nav { display: flex; flex-direction: column; gap: 2px; }
+nav button { display: flex; align-items: center; gap: 9px; --ico: 24px; }
 nav button { text-align: left; background: none; border: 1px solid transparent; color: var(--muted); border-radius: 4px;
   padding: 6px 10px; cursor: pointer; font: inherit; font-size: 14px; }
 nav button.on { color: var(--gold-2); border-color: var(--line-2); background: var(--panel-2); }
@@ -92,7 +93,9 @@ async function show(id) {
   window.scrollTo({top: 0});
 }
 api("/api/guides").then(r => {
-  $("nav").innerHTML = r.guides.map(g => `<button data-g="${esc(g.id)}">${esc(g.title)}</button>`).join("");
+  const GI = {toolkit: "Scroll of Wisdom", "league-start": "Expedition Logbook", crafting: "Exalted Orb", desecration: "Preserved Jawbone",
+              instilling: "Concentrated Liquid Isolation", "loot-filter": "Orb of Annulment", links: "Orb of Transmutation"};
+  $("nav").innerHTML = r.guides.map(g => `<button data-g="${esc(g.id)}">${GI[g.id] ? `<span class="ico"><img src="/api/icon?name=${encodeURIComponent(GI[g.id])}" alt=""></span>` : ""}${esc(g.title)}</button>`).join("");
   $("nav").onclick = e => { const b = e.target.closest("[data-g]"); if (b) show(b.dataset.g); };
   if (r.guides.length) show(r.guides[0].id);
 });

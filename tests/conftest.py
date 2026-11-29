@@ -5,6 +5,10 @@ from pathlib import Path
 import pytest
 
 BUILDS = Path(__file__).parent / "builds"
+# temporary files next to the project, not on the system drive (which can be full)
+_TMP = Path(__file__).resolve().parents[1] / ".pytest-tmp" / "soe"
+_TMP.mkdir(parents=True, exist_ok=True)
+tempfile.tempdir = str(_TMP)
 
 # tests never call poe.ninja: prices come from an empty offline cache unless a test builds its own
 os.environ["SOE_PRICES_OFFLINE"] = "1"
@@ -21,6 +25,7 @@ os.environ["SOE_REGEX_FILE"] = os.path.join(tempfile.mkdtemp(prefix="soe-regex-"
 os.environ["SOE_NOTES_FILE"] = os.path.join(tempfile.mkdtemp(prefix="soe-notes-"), "notes.json")
 os.environ["SOE_FILTER_SETTINGS"] = os.path.join(tempfile.mkdtemp(prefix="soe-filter-"), "lootfilter.json")
 os.environ["SOE_DESKTOP_SETTINGS"] = os.path.join(tempfile.mkdtemp(prefix="soe-desk-"), "desktop.json")
+os.environ["SOE_LAST_BUILD"] = os.path.join(tempfile.mkdtemp(prefix="soe-last-"), "last_session.json")
 
 
 @pytest.fixture(scope="session")

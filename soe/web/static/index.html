@@ -87,10 +87,15 @@ nav.groups button:hover { color: var(--gold-2); filter: none; }
 nav.groups button.on { color: var(--on-accent); border-color: var(--gold-2);
   background: linear-gradient(180deg, color-mix(in srgb, var(--gold) 92%, #fff 8%), color-mix(in srgb, var(--gold) 74%, #000 26%));
   box-shadow: 0 1px 0 rgba(255,255,255,.22) inset; }
-nav.tabs button[hidden] { display: none; }
+nav.tabs button[hidden] { display: none !important; }
 nav.tabs button { background: transparent; color: var(--muted); border: 1px solid transparent; border-bottom: 0; box-shadow: none;
   border-radius: 3px 3px 0 0; font-size: 14.5px; padding: .5em 1.05em; }
 nav.tabs button:hover { color: var(--gold-2); filter: none; }
+nav.groups button { display: inline-flex; align-items: center; gap: 8px; --ico: 24px; }
+nav.groups button.on .ico { border-color: #6b5130; }
+nav.tabs button.has-icon { display: inline-flex; align-items: center; gap: 7px; --ico: 20px; }
+nav.tabs button.has-icon::before { opacity: .75; }
+nav.tabs button.on.has-icon::before, nav.tabs button.has-icon:hover::before { opacity: 1; }
 nav.tabs button.on { background: transparent; color: var(--gold-2); border-color: transparent; box-shadow: inset 0 -2px 0 var(--gold-2); }
 
 .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
@@ -1310,9 +1315,20 @@ const GROUPS = [
   ["game", ["In game", "W grze"], ["campaign", "regex", "filter", "economy"]],
   ["toolkit", ["Toolkit", "Toolkit"], ["notes", "guides", "hotkeys"]],
 ];
+// every tab and group has a game item as its icon (poe2db art, cached on this computer): /api/ui_icons
+let UI_ICONS = {groups: {}, tabs: {}};
+const uiIcon = n => "/api/icon?name=" + encodeURIComponent(n);
+api("/api/ui_icons").then(m => {
+  UI_ICONS = m;
+  document.querySelectorAll("#tabs button").forEach(b => {
+    const n = m.tabs[b.dataset.tab];
+    if (n) { b.classList.add("has-icon"); b.style.setProperty("--icon", `url("${uiIcon(n)}")`); }
+  });
+  syncGroups();
+}).catch(() => {});
 function syncGroups() {
   const g = (GROUPS.find(x => x[2].includes(state.tab)) || GROUPS[0]);
-  $("#groups").innerHTML = GROUPS.map(([id, l]) => `<button data-group="${id}" class="${id === g[0] ? "on" : ""}">${esc(T(...l))}</button>`).join("");
+  $("#groups").innerHTML = GROUPS.map(([id, l]) => `<button data-group="${id}" class="${id === g[0] ? "on" : ""}">${UI_ICONS.groups[id] ? `<span class="ico"><img src="${uiIcon(UI_ICONS.groups[id])}" alt=""></span>` : ""}${esc(T(...l))}</button>`).join("");
   document.querySelectorAll("#tabs button").forEach(b => { b.hidden = !g[2].includes(b.dataset.tab); });
 }
 async function render() {

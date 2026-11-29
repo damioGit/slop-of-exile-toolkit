@@ -1031,6 +1031,32 @@ def guides_get(gid: str):
     return {"id": gid, "markdown": text} if text else JSONResponse({"error": "no such guide"}, status_code=404)
 
 
+_started = False
+
+
+@app.on_event("startup")
+def _startup():
+    """Runs when the server starts, whether from `soe web` or from the desktop app."""
+    global _started
+    if _started:
+        return
+    _started = True
+    _restore_last()  # the player's build from the last session
+    from soe.pipeline.autoupdate import updater
+
+    updater.on_new_engine = _reload_engine
+    updater.maybe_start()  # new PoB / poe2db / prices in the background, the app works meanwhile
+    if os.environ.get("SOE_AUTOUPDATE") != "0":
+        from soe.web import ui_icons
+        ui_icons.warm()  # the icons of the tabs and overlays, once, in the background
+
+
+@app.get("/api/ui_icons")
+def ui_icon_map():
+    from soe.web import ui_icons
+    return {"groups": ui_icons.GROUPS, "tabs": ui_icons.TABS}
+
+
 def main(host: str = "127.0.0.1", port: int = 8770, open_browser: bool = False):
     import threading
     import time
@@ -1054,11 +1080,6 @@ def main(host: str = "127.0.0.1", port: int = 8770, open_browser: bool = False):
                 time.sleep(0.5)
         threading.Thread(target=opener, daemon=True).start()
 
-    _restore_last()
-    from soe.pipeline.autoupdate import updater
-
-    updater.on_new_engine = _reload_engine
-    updater.maybe_start()  # new PoB / poe2db / prices in the background, the app works meanwhile
     print(f"Slop of Exile Toolkit: {url}  (close this window to stop it)")
     uvicorn.run(app, host=host, port=port, log_level="warning")
 

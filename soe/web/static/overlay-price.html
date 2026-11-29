@@ -26,6 +26,7 @@ body { font: 13px/1.4 var(--sans); color: var(--text); user-select: none; }
   border-radius: 3px; }
 .bar button:hover { color: var(--gold-2); background: rgba(255,255,255,.05); }
 .body { padding: 10px 12px 12px; }
+.head { display: flex; gap: 10px; align-items: center; --ico: 46px; }
 .name { font-size: 16px; font-weight: 600; line-height: 1.2; }
 .base { color: var(--muted); font-size: 12px; margin-top: 1px; }
 .r-Normal { color: var(--r-normal); } .r-Magic { color: var(--r-magic); } .r-Rare { color: var(--r-rare); }
@@ -201,7 +202,9 @@ function render(res) {
   if (listMode) { renderList(res.raw); return; }
   const it = res.item;
   const name = it.name === it.base ? esc(it.name) : `${esc(it.name)}`;
-  let h = `<div class="name r-${esc(it.rarity)}">${name}</div>`;
+  // the item's own art (uniques, currency, gems) or its base's art (rares, magic), like the game's tooltip
+  const art = `/api/icon?name=${encodeURIComponent(it.name || it.base)}&fallback=${encodeURIComponent(it.base || "")}`;
+  let h = `<div class="head"><span class="ico"><img src="${art}" alt="" onerror="this.parentNode.remove()"></span><div style="min-width:0"><div class="name r-${esc(it.rarity)}">${name}</div>`;
   const meta = [];
   if (it.name !== it.base) meta.push(esc(it.base));
   if (it.ilvl) meta.push(`ilvl ${it.ilvl}`);
@@ -211,6 +214,7 @@ function render(res) {
   if (it.corrupted) meta.push(`<span class="err">${T("corrupted", "skażony")}</span>`);
   if (it.unidentified) meta.push(T("unidentified", "niezidentyfikowany"));
   if (meta.length) h += `<div class="base">${meta.join(" · ")}</div>`;
+  h += `</div></div>`;
   h += renderPrice(res.price) + renderBuild(res.build) + renderMods(it) + renderHistory();
   out.innerHTML = h;
   fit();

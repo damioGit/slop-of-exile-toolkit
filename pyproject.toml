@@ -29,4 +29,4 @@ include = ["soe*"]
 testpaths = ["tests"]
 pythonpath = ["."]
 # LuaJIT on Windows raises SEH code 0xe24c4a02 for every caught Lua error; faulthandler reports it as fatal
-addopts = "-p no:faulthandler"
+addopts = "-p no:faulthandler --basetemp=.pytest-tmp/run"
