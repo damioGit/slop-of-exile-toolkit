@@ -602,7 +602,7 @@ def _already_running(url: str) -> bool:
 
 
 # ---- overlays (the desktop app shows these pages in always-on-top windows) ----------------------------
-OVERLAYS = {"price": "overlay-price.html"}
+OVERLAYS = {"price": "overlay-price.html", "regex": "regex.html"}
 
 
 @app.get("/overlay/{name}")
@@ -636,6 +636,39 @@ def pricecheck_again(i: int):
     if not 0 <= i < len(pc.HISTORY):
         return JSONResponse({"error": "no such entry"}, status_code=404)
     return pricecheck({"text": pc.HISTORY[i]["raw"]})
+
+
+@app.get("/regex")
+def regex_page():
+    return FileResponse(STATIC / "regex.html", headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/api/regex/catalog")
+def regex_catalog(ctx: str = "gear"):
+    from soe.regex import catalog
+    return {"ctx": ctx, "entries": catalog.entries(ctx, session.kb), "lines": catalog.all_lines(ctx, session.kb)}
+
+
+@app.post("/api/regex/build")
+def regex_build(payload: dict = Body(...)):
+    from soe.regex import builder
+    try:
+        return builder.build(payload.get("ctx", "gear"), payload.get("wants") or [], payload.get("avoid") or [],
+                             bool(payload.get("match_all")), session.kb)
+    except ValueError as e:
+        return JSONResponse({"error": str(e)}, status_code=400)
+
+
+@app.get("/api/regex/slots")
+def regex_slots():
+    from soe.regex import slots
+    return {"slots": slots.load()}
+
+
+@app.post("/api/regex/slots")
+def regex_slots_save(payload: dict = Body(...)):
+    from soe.regex import slots
+    return {"slots": slots.save(payload.get("slots") or [])}
 
 
 def main(host: str = "127.0.0.1", port: int = 8770, open_browser: bool = False):

@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Search patterns</title>
+<style>
+:root {
+  --bg: #0d0b09; --panel: #18130f; --panel-2: #211a14; --panel-3: #2a2119; --line: #3a2f22; --line-2: #5a4630;
+  --text: #e3d9c6; --muted: #9d907b; --gold: #c8aa6e; --gold-2: #e7cf95; --on-gold: #1a130b;
+  --good: #6cc28a; --bad: #e0675d; --warn: #e2b14a; --info: #7fa9de;
+  --sans: "Segoe UI", system-ui, sans-serif; --mono: ui-monospace, "Cascadia Code", Consolas, monospace;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 var(--sans); }
+.wrap { max-width: 1200px; margin: 0 auto; padding: 16px max(16px, env(safe-area-inset-right, 0px)) 32px max(16px, env(safe-area-inset-left, 0px)); }
+h1 { font-size: 20px; margin: 0 0 2px; color: var(--gold-2); font-weight: 600; letter-spacing: .02em; }
+.sub { color: var(--muted); margin: 0 0 14px; max-width: 75ch; }
+.tabs { display: flex; gap: 4px; flex-wrap: wrap; margin-bottom: 12px; }
+.tabs button, .btn { background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: 4px;
+  padding: 6px 12px; cursor: pointer; font: inherit; }
+.tabs button.on { background: var(--gold); color: var(--on-gold); border-color: var(--gold); }
+.btn:hover, .tabs button:hover { border-color: var(--line-2); }
+.btn.primary { background: var(--gold); color: var(--on-gold); border-color: var(--gold); }
+.btn.small { padding: 2px 8px; font-size: 12px; }
+.grid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 14px; }
+@media (max-width: 860px) { .grid { grid-template-columns: minmax(0, 1fr); } }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 12px; min-width: 0; }
+.card h3 { margin: 0 0 8px; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+.group { margin-bottom: 10px; }
+.group h4 { margin: 0 0 4px; font-size: 12px; color: var(--gold); font-weight: 600; }
+.opt { display: flex; align-items: center; gap: 8px; padding: 2px 0; }
+.opt label { flex: 1; cursor: pointer; }
+.opt input[type=number] { width: 62px; background: var(--panel-3); color: var(--text); border: 1px solid var(--line);
+  border-radius: 3px; padding: 1px 4px; font: inherit; }
+.opt .n { color: var(--muted); font-size: 12px; }
+input[type=search], input[type=text] { width: 100%; background: var(--panel-3); color: var(--text); border: 1px solid var(--line);
+  border-radius: 4px; padding: 6px 8px; font: inherit; }
+.lines { max-height: 300px; overflow-y: auto; margin-top: 6px; border-top: 1px solid var(--line); }
+.ln { display: flex; gap: 6px; align-items: center; padding: 3px 0; border-bottom: 1px solid rgba(255,255,255,.03); font-size: 13px; }
+.ln span { flex: 1; min-width: 0; }
+.chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.chip { font-size: 12px; padding: 1px 8px; border-radius: 10px; border: 1px solid var(--line-2); cursor: pointer; }
+.chip.want { color: var(--good); } .chip.avoid { color: var(--bad); }
+.chip:hover { text-decoration: line-through; }
+.out textarea { width: 100%; min-height: 76px; background: #000; color: var(--gold-2); border: 1px solid var(--line-2);
+  border-radius: 4px; padding: 8px; font: 13px/1.4 var(--mono); resize: vertical; }
+.meter { height: 4px; background: var(--panel-3); border-radius: 2px; margin: 6px 0; overflow: hidden; }
+.meter i { display: block; height: 100%; background: var(--good); }
+.meter.over i { background: var(--bad); }
+.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.muted { color: var(--muted); font-size: 12px; }
+.warn { color: var(--warn); font-size: 12px; }
+.parts { font-size: 12px; margin-top: 6px; }
+.parts div { display: flex; gap: 8px; }
+.parts code { font-family: var(--mono); color: var(--gold-2); word-break: break-all; }
+.parts .lbl { color: var(--muted); min-width: 0; flex: 0 0 40%; }
+.slots { display: grid; gap: 6px; }
+.slot { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 6px;
+  border: 1px solid var(--line); border-radius: 4px; background: var(--panel-2); }
+.slot .k { font-family: var(--mono); color: var(--gold); text-align: center; }
+.slot .nm { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.slot code { display: block; font: 11px var(--mono); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+select { background: var(--panel-3); color: var(--text); border: 1px solid var(--line); border-radius: 4px; padding: 5px; font: inherit; }
+/* overlay mode: the slot list only */
+body.overlay { background: transparent; }
+body.overlay .wrap { padding: 0; }
+body.overlay .builder, body.overlay h1, body.overlay .sub, body.overlay .tabs { display: none; }
+body.overlay .grid { display: block; }
+body.overlay .card { background: rgba(16,12,9,.96); border-color: var(--line-2); }
+.ovbar { display: none; }
+body.overlay .ovbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; cursor: move; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1 data-pl="Wzorce wyszukiwania">Search patterns</h1>
+  <p class="sub" data-pl="Zaznacz, czego szukasz. Wzorzec to najkrótszy tekst, który pasuje do tych modów i nie pasuje do żadnego innego (sprawdzone na wszystkich modach z poe2db). Wklej go w okno wyszukiwania u vendora lub w skrzyni, albo zapisz w slocie i użyj Shift+1..4 w grze.">Tick what you are looking for. The pattern is the shortest text that matches those mods and no other mod (checked against every mod from poe2db). Paste it into the search box at a vendor or in your stash, or save it in a slot and use Shift+1..4 in game.</p>
+  <div class="tabs" id="tabs"></div>
+  <div class="grid">
+    <div class="card builder">
+      <h3 data-pl="Czego szukasz">What you want</h3>
+      <div id="catalog"></div>
+      <h3 style="margin-top:14px" data-pl="Dowolny mod">Any mod</h3>
+      <input type="search" id="q" placeholder="Type part of a mod: reflect, leech, curse…" data-pl-ph="Wpisz fragment moda: reflect, leech, curse…">
+      <div class="chips" id="picked"></div>
+      <div class="lines" id="lines"></div>
+    </div>
+    <div>
+      <div class="card out builder">
+        <h3 data-pl="Wzorzec">Pattern</h3>
+        <div class="row" style="margin-bottom:6px">
+          <label><input type="checkbox" id="all"> <span data-pl="Wszystkie naraz (zamiast któregokolwiek)">All of them (instead of any)</span></label>
+        </div>
+        <textarea id="rx" spellcheck="false"></textarea>
+        <div class="meter" id="meter"><i></i></div>
+        <div class="row"><span class="muted" id="len"></span><span style="flex:1"></span>
+          <button class="btn primary" id="copy" data-pl="Kopiuj">Copy</button></div>
+        <div class="warn" id="warn"></div>
+        <div class="parts" id="parts"></div>
+        <div class="row" style="margin-top:10px">
+          <select id="slotSel"></select>
+          <input type="text" id="slotName" placeholder="Name" data-pl-ph="Nazwa" style="flex:1; min-width:120px">
+          <button class="btn" id="save" data-pl="Zapisz w slocie">Save to slot</button>
+        </div>
+      </div>
+      <div class="card" style="margin-top:14px">
+        <div class="ovbar pywebview-drag-region"><h3 style="margin:0" data-pl="Wzorce">Patterns</h3>
+          <button class="btn small" id="ovClose">✕</button></div>
+        <h3 class="builder" data-pl="Zapisane sloty">Saved slots</h3>
+        <p class="muted builder" data-pl="Sloty 1–4: Shift+1..4 w grze wkleja wzorzec w okno wyszukiwania. Shift+Spacja pokazuje tę listę nad grą.">Slots 1–4: Shift+1..4 in game puts the pattern in the search box. Shift+Space shows this list over the game.</p>
+        <div class="slots" id="slots"></div>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+let LANG = "en";
+try { LANG = localStorage.getItem("soe-lang") || ((navigator.language || "").toLowerCase().startsWith("pl") ? "pl" : "en"); } catch (e) {}
+function T(en, pl) { return LANG === "pl" ? pl : en; }
+function applyStaticLang() {
+  if (LANG !== "pl") return;
+  document.querySelectorAll("[data-pl]").forEach(el => { el.textContent = el.dataset.pl; });
+  document.querySelectorAll("[data-pl-ph]").forEach(el => { el.placeholder = el.dataset.plPh; });
+}
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+const desk = () => (window.pywebview && window.pywebview.api) || null;
+const OVERLAY = new URLSearchParams(location.search).has("overlay") || location.pathname.startsWith("/overlay/");
+if (OVERLAY) document.body.classList.add("overlay");
+
+const CTX = [["gear", "Vendor / gear", "Vendor / ekwipunek"], ["waystone", "Waystones", "Waystone'y"],
+             ["tablet", "Tablets", "Tablety"], ["relic", "Relics", "Relikty"]];
+const GROUPS = {move: ["Movement", "Ruch"], skills: ["Skill levels", "Poziomy skilli"], res: ["Resistances", "Odporności"],
+  damage: ["Damage", "Obrażenia"], defence: ["Life and defence", "Życie i obrona"], other: ["Other", "Inne"],
+  rarity: ["Item rarity", "Rzadkość itemu"], tier: ["Tier", "Tier"], good: ["Rewards", "Nagrody"]};
+
+let ctx = "gear", catalog = {entries: [], lines: []};
+let state = {wants: {}, lines: {}, avoid: [], all: false};  // wants: id -> min|null; lines: line -> min|null
+let slots = [];
+
+async function api(path, body) {
+  const opt = body === undefined ? {headers: {"X-SOE-Lang": LANG}} :
+    {method: "POST", headers: {"Content-Type": "application/json", "X-SOE-Lang": LANG}, body: JSON.stringify(body)};
+  return (await fetch(path, opt)).json();
+}
+
+function renderTabs() {
+  $("tabs").innerHTML = CTX.map(([k, en, pl]) => `<button data-ctx="${k}" class="${k === ctx ? "on" : ""}">${esc(T(en, pl))}</button>`).join("");
+}
+
+async function loadCtx(k, keep) {
+  ctx = k;
+  if (!keep) state = {wants: {}, lines: {}, avoid: [], all: false};
+  renderTabs();
+  $("catalog").innerHTML = `<div class="muted">${T("Loading mods…", "Wczytuję mody…")}</div>`;
+  catalog = await api("/api/regex/catalog?ctx=" + k);
+  renderCatalog(); renderLines(); renderPicked(); rebuild();
+}
+
+function renderCatalog() {
+  const by = {};
+  for (const e of catalog.entries) (by[e.group] = by[e.group] || []).push(e);
+  let h = "";
+  for (const [g, list] of Object.entries(by)) {
+    h += `<div class="group"><h4>${esc(T(...(GROUPS[g] || [g, g])))}</h4>`;
+    for (const e of list) {
+      const on = e.id in state.wants;
+      const mn = state.wants[e.id] ?? e.min ?? "";
+      h += `<div class="opt"><input type="checkbox" id="c_${e.id}" data-want="${e.id}" ${on ? "checked" : ""}>
+        <label for="c_${e.id}">${esc(e.label)}${e.lines.length > 1 ? ` <span class="n">(${e.lines.length} ${T("mods", "modów")})</span>` : ""}</label>
+        ${e.has_number ? `<span class="n">${T("at least", "min.")}</span><input type="number" min="0" data-min="${e.id}" value="${esc(mn)}">` : ""}</div>`;
+    }
+    h += `</div>`;
+  }
+  $("catalog").innerHTML = h || `<div class="muted">${T("No ready-made entries here: pick mods below.", "Brak gotowych pozycji: wybierz mody poniżej.")}</div>`;
+}
+
+function renderLines() {
+  const q = $("q").value.trim().toLowerCase();
+  const rows = catalog.lines.filter(l => !q || l.line.includes(q)).slice(0, 200);
+  $("lines").innerHTML = rows.map(l => `<div class="ln"><span>${esc(l.line)}</span>
+    <button class="btn small" data-addwant="${esc(l.line)}" title="${T("want", "chcę")}">+</button>
+    <button class="btn small" data-addavoid="${esc(l.line)}" title="${T("avoid", "unikaj")}">−</button></div>`).join("")
+    || `<div class="muted">${T("Nothing matches.", "Nic nie pasuje.")}</div>`;
+}
+
+function renderPicked() {
+  const w = Object.keys(state.lines).map(l => `<span class="chip want" data-rmwant="${esc(l)}">+ ${esc(l)}${state.lines[l] ? " ≥ " + state.lines[l] : ""}</span>`);
+  const a = state.avoid.map(l => `<span class="chip avoid" data-rmavoid="${esc(l)}">− ${esc(l)}</span>`);
+  $("picked").innerHTML = w.concat(a).join("");
+}
+
+let timer = null;
+function rebuild() { clearTimeout(timer); timer = setTimeout(doBuild, 150); }
+
+async function doBuild() {
+  const wants = [];
+  for (const e of catalog.entries) if (e.id in state.wants)
+    wants.push({lines: e.lines, min: e.has_number ? (Number(state.wants[e.id]) || null) : null, label: e.label});
+  for (const [l, mn] of Object.entries(state.lines)) wants.push({lines: [l], min: mn ? Number(mn) : null, label: l});
+  const avoid = state.avoid.map(l => ({lines: [l], label: l}));
+  if (!wants.length && !avoid.length) { showResult({regex: "", length: 0, parts: [], avoid: [], warnings: []}); return; }
+  const r = await api("/api/regex/build", {ctx, wants, avoid, match_all: state.all});
+  showResult(r);
+}
+
+function showResult(r) {
+  if (r.error) { $("warn").textContent = r.error; return; }
+  $("rx").value = r.regex;
+  updateLen();
+  $("warn").textContent = (r.warnings || []).join(" · ");
+  const rows = [...(r.parts || []).map(p => ["+", p]), ...(r.avoid || []).map(p => ["−", p])];
+  $("parts").innerHTML = rows.map(([s, p]) => `<div><span class="lbl">${s} ${esc(p.label)}</span><code>${esc(p.pattern)}</code></div>`).join("");
+}
+
+function updateLen() {
+  const n = $("rx").value.length;
+  $("len").textContent = `${n} / 250 ${T("characters", "znaków")}` + (n > 250 ? " · " + T("too long for the game", "za długi dla gry") : "");
+  $("meter").classList.toggle("over", n > 250);
+  $("meter").firstElementChild.style.width = Math.min(100, n / 2.5) + "%";
+}
+
+function renderSlots() {
+  $("slotSel").innerHTML = slots.map(s => `<option value="${s.slot}">${T("Slot", "Slot")} ${s.slot}${s.slot <= 4 ? " (Shift+" + s.slot + ")" : ""}${s.name ? " · " + esc(s.name) : ""}</option>`).join("");
+  $("slots").innerHTML = slots.map(s => `<div class="slot"><span class="k">${s.slot}</span>
+    <div style="min-width:0"><div class="nm">${s.name ? esc(s.name) : `<span class="muted">${T("empty", "pusty")}</span>`}</div><code>${esc(s.regex)}</code></div>
+    <div class="row">${s.regex ? `<button class="btn small" data-use="${s.slot}">${OVERLAY ? T("Use", "Użyj") : T("Copy", "Kopiuj")}</button>` : ""}
+    ${!OVERLAY && s.state ? `<button class="btn small" data-edit="${s.slot}">${T("Edit", "Edytuj")}</button>` : ""}
+    ${!OVERLAY && s.regex ? `<button class="btn small" data-clear="${s.slot}">✕</button>` : ""}</div></div>`).join("");
+  fit();
+}
+
+async function loadSlots() { slots = (await api("/api/regex/slots")).slots; renderSlots(); }
+
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); return true; } catch (e) {
+    $("rx").select(); try { document.execCommand("copy"); return true; } catch (e2) { return false; }
+  }
+}
+function flash(btn, text) { const old = btn.textContent; btn.textContent = text; setTimeout(() => { btn.textContent = old; }, 1200); }
+
+document.addEventListener("click", async e => {
+  const el = e.target.closest("button, .chip");
+  if (!el) return;
+  const d = el.dataset;
+  if (d.ctx) return loadCtx(d.ctx);
+  if (d.addwant !== undefined) { state.lines[d.addwant] = null; state.avoid = state.avoid.filter(x => x !== d.addwant); renderPicked(); return rebuild(); }
+  if (d.addavoid !== undefined) { if (!state.avoid.includes(d.addavoid)) state.avoid.push(d.addavoid); delete state.lines[d.addavoid]; renderPicked(); return rebuild(); }
+  if (d.rmwant !== undefined) { delete state.lines[d.rmwant]; renderPicked(); return rebuild(); }
+  if (d.rmavoid !== undefined) { state.avoid = state.avoid.filter(x => x !== d.rmavoid); renderPicked(); return rebuild(); }
+  if (d.use) {
+    const s = slots[d.use - 1];
+    const dk = desk();
+    if (OVERLAY && dk) return dk.apply_regex(Number(d.use));
+    return flash(el, (await copyText(s.regex)) ? T("Copied", "Skopiowano") : T("Copy failed", "Nie skopiowano"));
+  }
+  if (d.edit) {
+    const s = slots[d.edit - 1];
+    state = {wants: {}, lines: {}, avoid: [], all: false, ...s.state};
+    $("slotSel").value = d.edit; $("slotName").value = s.name;
+    $("all").checked = !!state.all;
+    return loadCtx(s.ctx, true);
+  }
+  if (d.clear) { slots = (await api("/api/regex/slots", {slots: [{slot: Number(d.clear), name: "", regex: "", state: null}]})).slots; return renderSlots(); }
+});
+$("copy").onclick = async () => flash($("copy"), (await copyText($("rx").value)) ? T("Copied", "Skopiowano") : T("Copy failed", "Nie skopiowano"));
+$("save").onclick = async () => {
+  const slot = Number($("slotSel").value);
+  const name = $("slotName").value.trim() || (CTX.find(c => c[0] === ctx) || [0, ctx, ctx])[LANG === "pl" ? 2 : 1];
+  slots = (await api("/api/regex/slots", {slots: [{slot, name, ctx, regex: $("rx").value, state}]})).slots;
+  renderSlots(); flash($("save"), T("Saved", "Zapisano"));
+};
+$("catalog").addEventListener("change", e => {
+  const w = e.target.dataset.want, m = e.target.dataset.min;
+  if (w) { if (e.target.checked) { const ent = catalog.entries.find(x => x.id === w); state.wants[w] = ent.min; } else delete state.wants[w]; renderCatalog(); }
+  if (m) { if (!(m in state.wants)) state.wants[m] = null; state.wants[m] = e.target.value; renderCatalog(); }
+  rebuild();
+});
+$("q").addEventListener("input", renderLines);
+$("all").addEventListener("change", () => { state.all = $("all").checked; rebuild(); });
+$("rx").addEventListener("input", updateLen);
+$("ovClose").onclick = () => { const d = desk(); if (d) d.hide("regex"); };
+document.addEventListener("keydown", e => { if (e.key === "Escape" && OVERLAY) { const d = desk(); if (d) d.hide("regex"); } });
+function fit() {
+  const d = desk();
+  if (OVERLAY && d && d.fit) requestAnimationFrame(() => d.fit("regex", Math.ceil(document.querySelector(".wrap").getBoundingClientRect().height) + 2));
+}
+window.reloadSlots = loadSlots;
+
+applyStaticLang();
+renderTabs();
+loadSlots();
+if (!OVERLAY) loadCtx("gear");
+</script>
+</body>
+</html>

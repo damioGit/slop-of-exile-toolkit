@@ -28,11 +28,11 @@ Principles:
 
 ### Phase 1: league start (before 1.0 goes live)
 1. Desktop shell: tray icon, start/stop, settings, hotkey editor, overlay window manager.
-2. **Price Checker** overlay: item text parser (all rarities, sockets, runes, corrupted, quality, implicits),
+2. **Price Checker** overlay (done, Ctrl+D): item text parser (all rarities, sockets, runes, corrupted, quality, implicits),
    trade search with stat ranges (the existing trade module), currency/uniques/gems from poe.ninja, history,
    pin, "valuable mods" rules, open on the trade site. Target: under 2 s from hotkey to price.
 3. **Item vs my build** in the same overlay: PoB what-if of the copied item in its slot (DPS/EHP/res/attributes).
-4. **Regex**: presets and builders for vendors, waystones, tablets, relics; an overlay with the active preset on
+4. **Regex** (done: generator from every mod line, slots, Shift+1..4, Shift+Space overlay): presets and builders for vendors, waystones, tablets, relics.
    Shift+1..4 at a vendor/stash.
 5. **Campaign + speedrun** overlay from `Client.txt`: current zone, next steps, permanent rewards, act/area timer.
 6. **Chat hotkeys**: /hideout, /exit, /invite @last, /kick @last, /dnd (one key, one command).

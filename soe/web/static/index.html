@@ -319,6 +319,7 @@ button.basebtn small { display: block; color: var(--muted); font-size: 12px; }
     <button data-tab="assistant" class="on" data-pl="Asystent">Assistant</button>
     <button data-tab="gear">Gear</button>
     <button data-tab="craft" data-pl="Kuźnia">Forge</button>
+    <button data-tab="regex">Regex</button>
     <button data-tab="skills" data-pl="Skille">Skills</button>
     <button data-tab="checkup" data-pl="Problemy">Problems</button>
     <button data-tab="overview" data-pl="Przegląd">Overview</button>
@@ -1217,11 +1218,16 @@ async function slotView(slot) {
   } catch (e) { out.innerHTML = `<div class="panel neg">${esc(e.message)}</div>`; }
 }
 
+// ---------------------------------------------------------------- regex (its own page, shown in the tab)
+views.regex = async el => {
+  el.innerHTML = `<iframe src="/regex" title="Regex" style="width:100%;height:calc(100vh - 170px);min-height:560px;border:0;border-radius:6px;background:var(--bg)"></iframe>`;
+};
+
 // ---------------------------------------------------------------- shell
 async function render() {
   const el = $("#view");
   document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === state.tab));
-  if (!state.loaded && !["search", "craft"].includes(state.tab)) { el.innerHTML = `<div class="panel empty"><b>${T("Welcome, exile", "Witaj, wygnańcze")}</b>${T("Paste a Path of Building code or import a character from poe.ninja.", "Wklej kod buildu z Path of Building albo zaimportuj postać z poe.ninja.")}</div>`; return; }
+  if (!state.loaded && !["search", "craft", "regex"].includes(state.tab)) { el.innerHTML = `<div class="panel empty"><b>${T("Welcome, exile", "Witaj, wygnańcze")}</b>${T("Paste a Path of Building code or import a character from poe.ninja.", "Wklej kod buildu z Path of Building albo zaimportuj postać z poe.ninja.")}</div>`; return; }
   el.innerHTML = `<div class="panel"><span class="busy"></span> ${T("Calculating in Path of Building…", "Liczę w Path of Building…")}</div>`;
   try { await views[state.tab](el); } catch (e) { el.innerHTML = `<div class="panel"><b class="neg">${T("Error", "Błąd")}:</b> ${esc(e.message)}</div>`; }
 }

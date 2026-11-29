@@ -5,7 +5,7 @@ Run: soe desktop
 - starts the web app on 127.0.0.1:8770 in a thread (or uses one that is already running)
 - the Hub is the web app in a normal window; closing it quits the toolkit
 - overlays are pages of the same app (/overlay/price) in frameless always-on-top windows, hidden until a hotkey
-- hotkeys (data/user/desktop.json): price check (default Ctrl+Shift+D) copies the item under the cursor in the game with
+- hotkeys (data/user/desktop.json): price check (default Ctrl+D) copies the item under the cursor in the game with
   Ctrl+Alt+C, reads the clipboard, puts the previous clipboard back and shows the price next to the cursor;
   chat hotkeys (F5 = /hideout) send one chat command each
 
@@ -30,12 +30,15 @@ SETTINGS = Path(os.environ.get("SOE_DESKTOP_SETTINGS") or ROOT / "data" / "user"
 GAME_TITLES = ("Path of Exile 2", "Path of Exile")
 DEFAULTS = {
     "port": 8770,
-    "hotkeys": {"price": "ctrl+shift+d"},  # Ctrl+D is taken by Exiled Exchange 2
+    "hotkeys": {"price": "ctrl+d"},  # same as Exiled Exchange 2: turn one of them off
     "advanced_copy": True,  # Ctrl+Alt+C: mod tiers and roll ranges
     "chat": {"f5": "/hideout"},
+    "regex": {"shift+1": 1, "shift+2": 2, "shift+3": 3, "shift+4": 4},  # key -> saved pattern slot
+    "regex_overlay": "shift+space",
     "only_in_game": True,   # hotkeys act only while the game window is in front
 }
 PRICE_W, PRICE_H = 400, 220
+REGEX_W, REGEX_H = 380, 420
 
 
 def load_settings() -> dict:
@@ -134,6 +137,39 @@ def copy_item(advanced: bool = True, timeout: float = 0.5) -> str | None:
     return text
 
 
+def game_window():
+    if not user32:
+        return None
+    for title in GAME_TITLES:
+        hwnd = user32.FindWindowW(None, title)
+        if hwnd:
+            return hwnd
+    return None
+
+
+def paste_search(text: str) -> None:
+    """Put a pattern into the game's search box: Ctrl+F, select all, paste; the clipboard is put back."""
+    import keyboard
+    import pyperclip
+
+    try:
+        before = pyperclip.paste()
+    except Exception:
+        before = ""
+    pyperclip.copy(text)
+    for k in ("shift", "alt"):
+        keyboard.release(k)
+    keyboard.send("ctrl+f")
+    time.sleep(0.05)
+    keyboard.send("ctrl+a")
+    keyboard.send("ctrl+v")
+    time.sleep(0.15)
+    try:
+        pyperclip.copy(before or "")
+    except Exception:
+        pass
+
+
 def send_chat(command: str) -> None:
     """One chat command: Enter, the text, Enter (the game's own chat, like typing it)."""
     import keyboard
@@ -195,6 +231,15 @@ class Api:
     def open_hub(self):
         self._desk.show_hub()
 
+    def apply_regex(self, slot: int):
+        """From the pattern overlay: back to the game, then the pattern into its search box."""
+        self.hide("regex")
+        hwnd = game_window()
+        if hwnd:
+            user32.SetForegroundWindow(hwnd)
+            time.sleep(0.08)
+        self._desk.regex(int(slot), force=True)
+
     def open_url(self, url: str):
         if url.startswith("https://"):
             webbrowser.open(url)
@@ -209,7 +254,7 @@ class Desktop:
         self.url = ""
         self.windows: dict = {}
         self.heights: dict[str, int] = {}
-        self.widths: dict[str, int] = {"price": PRICE_W}
+        self.widths: dict[str, int] = {"price": PRICE_W, "regex": REGEX_W}
         self.api = Api(self)
         self._busy = threading.Lock()
 
@@ -241,6 +286,24 @@ class Desktop:
             return
         send_chat(command)
 
+    def regex(self, slot: int, force: bool = False):
+        if not force and self.cfg.get("only_in_game") and not game_in_front():
+            return
+        from soe.regex.slots import regex_for
+
+        text = regex_for(slot)
+        if text:
+            paste_search(text)
+
+    def toggle_regex_overlay(self):
+        if self.cfg.get("only_in_game") and not game_in_front():
+            return
+        w = self.windows["regex"]
+        x, y = place_near_cursor(REGEX_W, self.heights.get("regex", REGEX_H))
+        w.move(x, y)
+        w.show()
+        w.evaluate_js("window.reloadSlots && window.reloadSlots()")
+
     def bind_hotkeys(self):
         import keyboard
 
@@ -248,6 +311,11 @@ class Desktop:
         hk = self.cfg["hotkeys"]
         if hk.get("price"):
             keyboard.add_hotkey(hk["price"], lambda: threading.Thread(target=self.price_check, daemon=True).start())
+        for key, slot in (self.cfg.get("regex") or {}).items():
+            if key and slot:
+                keyboard.add_hotkey(key, lambda n=slot: threading.Thread(target=self.regex, args=(int(n),), daemon=True).start())
+        if self.cfg.get("regex_overlay"):
+            keyboard.add_hotkey(self.cfg["regex_overlay"], lambda: threading.Thread(target=self.toggle_regex_overlay, daemon=True).start())
         for key, cmd in (self.cfg.get("chat") or {}).items():
             if key and cmd:
                 keyboard.add_hotkey(key, lambda c=cmd: threading.Thread(target=self.chat, args=(c,), daemon=True).start())
@@ -262,6 +330,10 @@ class Desktop:
         self.windows["price"] = webview.create_window(
             t("Price check", "Wycena"), self.url + "/overlay/price", width=PRICE_W, height=PRICE_H, frameless=True,
             on_top=True, hidden=True, easy_drag=False, js_api=self.api, focus=False, background_color="#100c09")
+        self.windows["regex"] = webview.create_window(
+            t("Search patterns", "Wzorce wyszukiwania"), self.url + "/overlay/regex", width=REGEX_W, height=REGEX_H,
+            frameless=True, on_top=True, hidden=True, easy_drag=False, js_api=self.api, focus=False,
+            background_color="#100c09")
         self.windows["hub"].events.closed += lambda: os._exit(0)
 
         def after_start():
