@@ -18,7 +18,7 @@ from soe.advisor.session import Session
 
 STATIC = Path(__file__).parent / "static"
 
-app = FastAPI(title="Slop of Exile Helper", docs_url="/api/docs", redoc_url=None)
+app = FastAPI(title="Slop of Exile Toolkit", docs_url="/api/docs", redoc_url=None)
 session = Session(os.environ.get("SOE_KB") or None)
 # the build the player worked on last; loaded again on start, so a restart never swaps or loses it
 LAST = Path(os.environ.get("SOE_LAST_BUILD") or Path(__file__).resolve().parents[2] / "data" / "user" / "last_session.json")
@@ -925,7 +925,7 @@ def main(host: str = "127.0.0.1", port: int = 8770, open_browser: bool = False):
 
     url = f"http://{host}:{port}"
     if _already_running(url):  # second click on the launcher: just show the app
-        print(f"Slop of Exile Helper is already running: {url}")
+        print(f"Slop of Exile Toolkit is already running: {url}")
         if open_browser:
             webbrowser.open(url)
         return
@@ -944,7 +944,7 @@ def main(host: str = "127.0.0.1", port: int = 8770, open_browser: bool = False):
 
     updater.on_new_engine = _reload_engine
     updater.maybe_start()  # new PoB / poe2db / prices in the background, the app works meanwhile
-    print(f"Slop of Exile Helper: {url}  (close this window to stop it)")
+    print(f"Slop of Exile Toolkit: {url}  (close this window to stop it)")
     uvicorn.run(app, host=host, port=port, log_level="warning")
 
 

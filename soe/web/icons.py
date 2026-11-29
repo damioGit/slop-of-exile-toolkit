@@ -17,7 +17,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 DIR = ROOT / "data" / "icons"
 INDEX = DIR / "index.json"
-UA = "Mozilla/5.0 (Slop of Exile Helper; local build tool)"
+UA = "Mozilla/5.0 (Slop of Exile Toolkit; local build tool)"
 _lock = threading.Lock()
 _index: dict | None = None
 _last_fetch = 0.0

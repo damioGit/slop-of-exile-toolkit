@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Slop of Exile Helper</title>
+<title>Slop of Exile Toolkit</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=Alegreya+Sans:ital,wght@0,400;0,500;0,700;1,400&display=swap">
@@ -275,7 +275,7 @@ button.basebtn small { display: block; color: var(--muted); font-size: 12px; }
 </head>
 <body>
 <header>
-  <h1>Slop of <span>Exile</span> Helper</h1>
+  <h1>Slop of <span>Exile</span> Toolkit</h1>
   <span id="buildBadge" class="badge" data-pl="brak buildu">no build</span>
   <span class="spacer"></span>
   <label class="small muted" id="mainSkillWrap" style="display:none"><span data-pl="Główny skill:">Main skill:</span> <select id="mainSkill" style="width:auto;padding:.3em .5em"></select></label>
@@ -475,7 +475,8 @@ const views = {
 
   async tree(el) {
     el.innerHTML = `<div class="panel"><h2>${T("Passive tree", "Drzewko pasywne")}</h2>
-      <p class="muted small">${T("Drag with the mouse, wheel = zoom. Glowing gold = taken, purple = taken on the other weapon set, blue = highlighted path. Hover a passive to see what it gives.", "Przeciągaj myszką, kółko = zoom. Złote, świecące = wzięte, fioletowe = wzięte na drugi zestaw broni, niebieskie = podświetlona ścieżka. Najedź na pasywkę, żeby zobaczyć, co daje.")}</p>
+      <p class="muted small">${T("Drag with the mouse, wheel = zoom. Glowing gold = taken, purple = taken on the other weapon set, blue = highlighted path. Click a passive: its path and what it changes, measured in PoB, with a button to take or refund it.", "Przeciągaj myszką, kółko = zoom. Złote, świecące = wzięte, fioletowe = wzięte na drugi zestaw broni, niebieskie = podświetlona ścieżka. Kliknij pasywkę: jej ścieżka i co zmienia (policzone w PoB) oraz przycisk, żeby ją wziąć albo zwolnić.")}</p>
+      <div class="row" style="margin-bottom:6px"><button class="ghost small" id="btnCode">${T("Copy the PoB code", "Kopiuj kod PoB")}</button><span class="muted small" id="codeMsg"></span></div>
       <div id="treeBox" class="treebox"><canvas id="treeCanvas"></canvas><div id="treeTip" class="treetip"></div></div>
       <div id="treeInfo" class="small" style="margin-top:8px"></div></div>
       <div class="grid2">
@@ -483,7 +484,35 @@ const views = {
       <div class="panel"><h2>${T("What to refund", "Co można zwolnić")}</h2><p class="muted small">${T("Passives that cost the least to refund.", "Pasywki, których zwolnienie najmniej kosztuje.")}</p><button id="btnRespec">${T("Calculate", "Policz")}</button><div id="respecOut"></div></div></div>
       <div class="panel"><h2>${T("Tree optimizer", "Optymalizator drzewka")}</h2><p class="muted small">${T("Refunds weak passives and takes strong ones, every move checked in PoB (~10–30 s).", "Zwalnia słabe pasywki i bierze mocne, każdy ruch sprawdzony w PoB (~10–30 s).")}</p><button id="btnTree">${T("Optimize", "Optymalizuj")}</button><div id="treeOut"></div></div>`;
     const data = await api("/api/tree");
-    const tv = treeView($("#treeBox"), data);
+    const KEY = [["CombinedDPS", "DPS"], ["TotalEHP", "EHP"], ["Life", T("Life", "Życie")], ["EnergyShield", "ES"],
+                 ["Mana", "Mana"], ["Spirit", "Spirit"], ["FireResist", T("Fire res", "Odp. ogień")], ["ColdResist", T("Cold res", "Odp. zimno")],
+                 ["LightningResist", T("Lightning res", "Odp. błysk.")], ["ChaosResist", T("Chaos res", "Odp. chaos")], ["Speed", T("Speed", "Szybkość")]];
+    const pickNode = async (n, taken) => {
+      const r = await api("/api/node_path?" + q({id: n.id}));
+      tv.highlight(r.path.length ? r.path : [n.id], n.id);
+      $("#treeInfo").innerHTML = `<b>${esc(n.name)}</b> <span class="muted">${T("calculating in PoB…", "liczę w PoB…")}</span>`;
+      const w = await api("/api/whatif_passives", {body: taken ? {remove: [n.id]} : {add: [n.id]}});
+      const ch = w.changes || {};
+      const rows = KEY.filter(([k]) => ch[k]).map(([k, l]) => { const [a, b, d, p] = ch[k];
+        return `<tr><td>${esc(l)}</td><td style="text-align:right;padding:0 8px">${fmt(a)} → ${fmt(b)}</td><td style="text-align:right" class="${d > 0 ? "pos" : "neg"}">${p != null ? (p > 0 ? "+" : "") + p + "%" : (d > 0 ? "+" : "") + fmt(d)}</td></tr>`; }).join("");
+      const pts = w.points || {};
+      $("#treeInfo").innerHTML = `<b>${esc(n.name)}</b> <span class="muted">(${esc(n.type)}${taken ? T(", taken", ", wzięta") : `, ${r.path.length || 1} ${T("points with the path", "pkt ze ścieżką")}`})</span><br>${(n.stats || []).map(esc).join("<br>")}
+        <div style="margin-top:6px">${rows ? `<table class="small">${rows}</table>` : `<span class="muted">${(w.notes || []).map(esc).join(" ")}</span>`}</div>
+        ${pts.used != null ? `<div class="muted small">${T("Points", "Punkty")}: ${pts.used}/${pts.available}</div>` : ""}
+        <div class="row" style="margin-top:6px"><button class="small" id="btnPick">${taken ? T("Refund it", "Zwolnij") : T("Take it (with the path)", "Weź (ze ścieżką)")}</button></div>`;
+      $("#btnPick").onclick = ev => busy(ev.target, async () => {
+        await api("/api/apply", {body: {steps: [{op: taken ? "dealloc_node" : "alloc_node", node: n.id}]}});
+        state.overview = null;
+        toast(taken ? T("Refunded.", "Zwolniono.") : T("Taken.", "Wzięte."));
+        render();
+      });
+    };
+    const tv = treeView($("#treeBox"), data, {onPick: pickNode});
+    $("#btnCode").onclick = async () => {
+      const r = await api("/api/export");
+      try { await navigator.clipboard.writeText(r.code); $("#codeMsg").textContent = T("Copied: paste it into Path of Building.", "Skopiowano: wklej w Path of Building."); }
+      catch (e) { $("#codeMsg").textContent = r.code.slice(0, 40) + "…"; }
+    };
     const showNode = async (id) => {
       const r = await api("/api/node_path?" + q({id}));
       tv.highlight(r.path.length ? r.path : [id], id);
@@ -957,7 +986,7 @@ function renderAnswer(r) {
   out.scrollIntoView({behavior: "smooth"});
 }
 
-function treeView(box, data) {
+function treeView(box, data, opts = {}) {
   const canvas = box.querySelector("canvas"), tip = box.querySelector(".treetip"), ctx = canvas.getContext("2d");
   const nodes = data.nodes, byId = new Map(nodes.map(n => [n.id, n]));
   const alloc = new Map(Object.entries(data.allocated).map(([k, v]) => [+k, v]));
@@ -1026,11 +1055,20 @@ function treeView(box, data) {
     return best;
   }
   let drag = null;
-  canvas.onmousedown = e => { drag = {x: e.clientX, y: e.clientY, ox, oy, moved: false}; };
-  window.addEventListener("mouseup", () => { drag = null; });
+  let dragged = false;
+  canvas.onmousedown = e => { drag = {x: e.clientX, y: e.clientY, ox, oy, moved: false}; dragged = false; };
+  window.addEventListener("mouseup", () => { if (drag) dragged = drag.moved; drag = null; });
+  canvas.onclick = e => {  // a click (not the end of a drag) picks a passive
+    if (dragged || !opts.onPick) return;
+    const rect = canvas.getBoundingClientRect(), n = nodeAt(e.clientX - rect.left, e.clientY - rect.top);
+    if (n) opts.onPick(n, alloc.has(n.id));
+  };
   canvas.onmousemove = e => {
     const rect = canvas.getBoundingClientRect(), px = e.clientX - rect.left, py = e.clientY - rect.top;
-    if (drag) { ox = drag.ox + e.clientX - drag.x; oy = drag.oy + e.clientY - drag.y; drag.moved = true; tip.style.display = "none"; draw(); return; }
+    if (drag) {
+      if (Math.abs(e.clientX - drag.x) + Math.abs(e.clientY - drag.y) > 3) drag.moved = true;
+      ox = drag.ox + e.clientX - drag.x; oy = drag.oy + e.clientY - drag.y; tip.style.display = "none"; draw(); return;
+    }
     const n = nodeAt(px, py);
     if (n && n.type !== "Normal" || n && scale > 0.05) {
       tip.innerHTML = `<b>${esc(n.name)}</b>${alloc.has(n.id) ? ` <span class="pill sure">${T("taken", "wzięta")}</span>` : ""}<br>${(n.stats || []).map(esc).join("<br>")}`;

@@ -80,7 +80,7 @@ def cmd_kb(args):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(prog="soe", description="Slop of Exile Helper")
+    ap = argparse.ArgumentParser(prog="soe", description="Slop of Exile Toolkit")
     sub = ap.add_subparsers(dest="cmd", required=True)
     e = sub.add_parser("eval", help="calculate a build with PoB")
     e.add_argument("build", help="PoB build code, file with code/XML, or - for stdin")

@@ -1,4 +1,4 @@
-"""MCP server: Slop of Exile Helper tools for Claude.
+"""MCP server: Slop of Exile Toolkit tools for Claude.
 
 Run: python -m soe.advisor.server   (stdio; registered in .mcp.json)
 """

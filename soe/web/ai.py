@@ -19,7 +19,7 @@ from soe.i18n import lang, set_lang, t
 ROOT = Path(__file__).resolve().parents[2]
 BUILD_FILE = ROOT / "data" / "user" / "ai_build.txt"
 
-SYSTEM = """You answer a Path of Exile 2 player inside the Slop of Exile Helper web app.
+SYSTEM = """You answer a Path of Exile 2 player inside the Slop of Exile Toolkit web app.
 The player only sees your final answer, never the tool results, so put every number they need in the answer.
 Start with load_build using the file path given in the message (it is the build open in the app), then follow
 CLAUDE.md: numbers only from tool calls, before -> after with %, what each gain depends on, trade-offs,

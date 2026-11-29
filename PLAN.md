@@ -45,7 +45,7 @@ Principles:
 10. **Quick Upgrade** (done: Upgrade tab; count search because weighted trade searches need a login): trade searches weighted by the build (stat weights we already compute), each result measured in PoB.
 
 ### Phase 3: depth
-11. Passive and atlas tree viewer/planner, build import from poe.ninja (exists), PoB code export.
+11. Passive tree planner (done: click a passive for its path and PoB gain, take/refund, copy the PoB code; atlas tree not yet: PoB has no atlas data), build import from poe.ninja (exists), PoB code export.
 12. Instilling/anoint calculator, rune and soul core rewards, Well of Souls helper, Ritual reward values.
 13. Notes and whiteboard overlays, selection wheel.
 14. Guides: our own short guides plus links; no 1.8 GB of videos.
