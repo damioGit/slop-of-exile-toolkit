@@ -1,4 +1,4 @@
-"""Zip of the app to give to another player: dist/slop-of-exile-helper-<date>-<commit>.zip
+"""Zip of the app to give to another player: dist/slop-of-exile-toolkit-<date>-<commit>.zip
 
 Only files tracked by git at HEAD (no data/, vendor/, .venv/, nobody's build or login), without the
 author's own desktop shortcut. The receiver unzips it and runs install.bat.
@@ -14,8 +14,8 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SKIP = ("Slop of Exile Helper.lnk", ".claude/", "docs/")
-TOP = "slop-of-exile-helper"
+SKIP = ("Slop of Exile Toolkit.lnk", ".claude/", "docs/")
+TOP = "slop-of-exile-toolkit"
 
 
 def main() -> Path:

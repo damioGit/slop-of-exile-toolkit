@@ -1,16 +1,16 @@
 @echo off
-rem Slop of Exile Helper: one-click install (Windows 10/11).
+rem Slop of Exile Toolkit: one-click install (Windows 10/11).
 rem Installs Python and Git with winget when missing, then: the .venv environment, Path of Building,
 rem the knowledge base, poe2db data and a desktop shortcut. Safe to run again: it only does what is missing.
 rem SOE_NO_SHORTCUT=1 skips the shortcut, SOE_NO_PROMPT=1 does not ask to start the app at the end.
 setlocal EnableExtensions EnableDelayedExpansion
-title Slop of Exile Helper - install
+title Slop of Exile Toolkit - install
 cd /d "%~dp0"
 chcp 65001 >nul
 
 echo.
 echo  ==============================================
-echo    Slop of Exile Helper - install
+echo    Slop of Exile Toolkit - install
 echo  ==============================================
 echo.
 
@@ -76,8 +76,8 @@ if "%SOE_NO_SHORTCUT%"=="1" (
     echo [6/6] Shortcut skipped.
 ) else (
     powershell -NoProfile -ExecutionPolicy Bypass -Command ^
-      "$d=[Environment]::GetFolderPath('Desktop'); $s=(New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $d 'Slop of Exile Helper.lnk')); $s.TargetPath='%CD%\scripts\start.bat'; $s.WorkingDirectory='%CD%'; $s.IconLocation='%CD%\assets\soe.ico'; $s.Description='Slop of Exile Helper'; $s.Save()"
-    echo [6/6] The "Slop of Exile Helper" shortcut is on the desktop.
+      "$d=[Environment]::GetFolderPath('Desktop'); $s=(New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $d 'Slop of Exile Toolkit.lnk')); $s.TargetPath='%CD%\scripts\start.bat'; $s.WorkingDirectory='%CD%'; $s.IconLocation='%CD%\assets\soe.ico'; $s.Description='Slop of Exile Toolkit'; $s.Save()"
+    echo [6/6] The "Slop of Exile Toolkit" shortcut is on the desktop.
 )
 
 echo.

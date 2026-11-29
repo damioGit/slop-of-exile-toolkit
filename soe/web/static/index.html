@@ -103,6 +103,11 @@ details.panel[open] > summary::before { transform: rotate(90deg); }
 
 /* tabs */
 nav.tabs { display: flex; gap: 2px; overflow-x: auto; margin: 4px 0 14px; scrollbar-width: thin; border-bottom: 1px solid var(--line-2); }
+nav.groups { display: flex; gap: 4px; flex-wrap: wrap; margin: 4px 0 6px; }
+nav.groups button { background: transparent; color: var(--muted); border: 1px solid var(--line); border-radius: 14px; padding: 3px 12px;
+  font-size: 12px; letter-spacing: .06em; text-transform: uppercase; box-shadow: none; cursor: pointer; }
+nav.groups button.on { color: var(--on-accent); background: var(--gold); border-color: var(--gold); }
+nav.tabs button[hidden] { display: none; }
 nav.tabs button { background: transparent; color: var(--muted); border: 1px solid transparent; border-bottom: 0; box-shadow: none;
   border-radius: 3px 3px 0 0; font-size: 14.5px; padding: .5em 1.05em; }
 nav.tabs button:hover { color: var(--gold-2); filter: none; }
@@ -315,6 +320,7 @@ button.basebtn small { display: block; color: var(--muted); font-size: 12px; }
     </div>
   </section>
 
+  <nav class="groups" id="groups"></nav>
   <nav class="tabs" id="tabs">
     <button data-tab="assistant" class="on" data-pl="Asystent">Assistant</button>
     <button data-tab="gear">Gear</button>
@@ -1318,9 +1324,22 @@ views.hotkeys = async el => {
 };
 
 // ---------------------------------------------------------------- shell
+// tabs grouped so the bar stays short: the group of the open tab is shown
+const GROUPS = [
+  ["build", ["Build", "Build"], ["assistant", "checkup", "overview", "skills", "tree", "plan", "combo", "instill"]],
+  ["items", ["Items and crafting", "Itemy i crafting"], ["gear", "upgrade", "craft", "sim", "well", "search"]],
+  ["game", ["In game", "W grze"], ["campaign", "regex", "filter", "economy"]],
+  ["toolkit", ["Toolkit", "Toolkit"], ["notes", "guides", "hotkeys"]],
+];
+function syncGroups() {
+  const g = (GROUPS.find(x => x[2].includes(state.tab)) || GROUPS[0]);
+  $("#groups").innerHTML = GROUPS.map(([id, l]) => `<button data-group="${id}" class="${id === g[0] ? "on" : ""}">${esc(T(...l))}</button>`).join("");
+  document.querySelectorAll("#tabs button").forEach(b => { b.hidden = !g[2].includes(b.dataset.tab); });
+}
 async function render() {
   const el = $("#view");
   document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === state.tab));
+  syncGroups();
   if (!state.loaded && !["search", "craft", "regex", "campaign", "hotkeys", "sim", "economy", "filter", "well", "notes", "guides"].includes(state.tab)) { el.innerHTML = `<div class="panel empty"><b>${T("Welcome, exile", "Witaj, wygnańcze")}</b>${T("Paste a Path of Building code or import a character from poe.ninja.", "Wklej kod buildu z Path of Building albo zaimportuj postać z poe.ninja.")}</div>`; return; }
   el.innerHTML = `<div class="panel"><span class="busy"></span> ${T("Calculating in Path of Building…", "Liczę w Path of Building…")}</div>`;
   try { await views[state.tab](el); } catch (e) { el.innerHTML = `<div class="panel"><b class="neg">${T("Error", "Błąd")}:</b> ${esc(e.message)}</div>`; }
@@ -1354,6 +1373,12 @@ $("#mainSkill").onchange = e => busy(null, async () => {
   await api("/api/main_skill", {body: {group, skill}});
   state.cache = {}; await refreshBadge(); render(); toast(T("Main skill changed.", "Główny skill zmieniony."));
 });
+$("#groups").onclick = e => {
+  const b = e.target.closest("[data-group]");
+  if (!b) return;
+  const g = GROUPS.find(x => x[0] === b.dataset.group);
+  if (g && !g[2].includes(state.tab)) { state.tab = g[2][0]; render(); }
+};
 $("#tabs").onclick = e => { const t = e.target.closest("button"); if (t) { state.tab = t.dataset.tab; render(); } };
 $("#btnLoad").onclick = e => busy(e.target, async () => {
   const code = $("#code").value.trim();

@@ -1,21 +1,45 @@
 # Slop of Exile Toolkit
 
-> Work in progress: the Path of Exile 2 toolkit for 1.0 (in-game overlays, price checker, regex, campaign, loot filter, economy, crafting) on top of Slop of Exile Helper. Plan: [PLAN.md](PLAN.md).
+A free Path of Exile 2 toolkit: in-game overlays (price check, search patterns, campaign guide, notes) and a build
+optimizer on the real **Path of Building (PoE2)** engine. No account, no login, no Discord, nothing paid.
+Mod and crafting data come from **poe2db**, prices from **poe.ninja** and the official trade site.
 
-A local Path of Exile 2 app that tells you what to improve in your build and how to craft it. Every number comes from the real **Path of Building (PoE2)** engine run on your character, not from memory or guides. Mod and crafting data come from **poe2db**, prices from **poe.ninja**.
+Everything runs on your computer and your build stays with you. English and Polish (PL/EN in the top bar).
 
-It runs in your browser, on your computer. Your build stays with you. The interface is in English, with a PL/EN switch in the top bar.
-
-> **Claude is not required.** The whole app works without AI: calculations, the Forge, Gear, the tree, trade and updates. Claude is an optional extra for people who have Claude Code (see [below](#optional-claude)).
+> **Claude is not required.** The whole app works without AI. Claude is an optional extra for people who have
+> Claude Code (see [below](#optional-claude)).
 
 ## Install (Windows 10/11)
 
-1. Download `slop-of-exile-helper-vX.Y.Z.zip` from **[Releases](https://github.com/damioGit/slop-of-exile-toolkit/releases/latest)** and unzip it somewhere it can stay (about 1 GB).
+1. Download `slop-of-exile-toolkit-vX.Y.Z.zip` from **[Releases](https://github.com/damioGit/slop-of-exile-toolkit/releases/latest)** and unzip it somewhere it can stay (about 1 GB).
 2. Double-click **`install.bat`**. If Python or Git is missing, the installer adds it (winget). Downloading Path of Building takes a few minutes.
-3. Start it with the **Slop of Exile Helper** desktop shortcut (or `run.bat`). The app opens in your browser; closing the black window stops it.
+3. Start it with the **Slop of Exile Toolkit** desktop shortcut (or `run.bat`). The main window opens; closing it stops the toolkit and its overlays.
 4. Paste a Path of Building code or import a character from poe.ninja (`Name#1234` + character name).
 
-If something fails, run `install.bat` again: it only does what is missing.
+If something fails, run `install.bat` again: it only does what is missing. If the game runs as administrator,
+start the toolkit as administrator too, or Windows will not pass it the hotkeys.
+
+## In game
+
+Hotkeys work only while the game window is in front; one key press does one thing, as GGG's rules ask. The game is
+never read from memory: the toolkit uses the clipboard (Ctrl+C on an item) and the game's `Client.txt` log.
+
+| Key | What it does |
+|---|---|
+| Ctrl+D | price of the item under the cursor (poe.ninja or trade), and how it compares with your item in PoB; ☰ = list mode for reward windows |
+| Shift+1..4 | a saved search pattern into the stash or vendor search box |
+| Shift+Space | the list of saved search patterns |
+| F6 | campaign guide (steps of the zone you are in) and speedrun timer |
+| F7 | notes and drawing boards |
+| Ctrl+Space | quick action wheel (hideout, patterns, overlays, invite last...) |
+| F5 | /hideout |
+
+All of them can be changed in the **Hotkeys** tab.
+
+In the main window, besides the build tools below: **Upgrade** (trade listings ranked by gain in your build),
+**Simulator** (craft step by step with "what next" odds), **Well of Souls**, **Instill**, **Regex** (shortest
+search patterns from every mod line), **Filter** (your loot filter with poe.ninja price tiers, refreshed hourly),
+**Economy**, **Campaign**, **Notes**, **Guides**. After a big patch: Data panel → "Big patch check".
 
 ## What it does
 
