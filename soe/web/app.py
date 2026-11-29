@@ -1,6 +1,6 @@
 """Local web app: the same advisor session as the MCP server, behind a small JSON API and one page.
 
-Run: soe web   (http://127.0.0.1:8765)
+Run: soe web   (http://127.0.0.1:8770)
 Single user, local only. Long calls (support optimizer, plan) block for their duration.
 """
 from __future__ import annotations
@@ -601,7 +601,44 @@ def _already_running(url: str) -> bool:
         return False
 
 
-def main(host: str = "127.0.0.1", port: int = 8765, open_browser: bool = False):
+# ---- overlays (the desktop app shows these pages in always-on-top windows) ----------------------------
+OVERLAYS = {"price": "overlay-price.html"}
+
+
+@app.get("/overlay/{name}")
+def overlay(name: str):
+    page = OVERLAYS.get(name)
+    if not page:
+        return JSONResponse({"error": "unknown overlay"}, status_code=404)
+    return FileResponse(STATIC / page, headers={"Cache-Control": "no-cache"})
+
+
+@app.post("/api/pricecheck")
+def pricecheck(payload: dict = Body(...)):
+    """Price (and, with a loaded build, the build impact) of an item copied in game."""
+    from soe.prices import pricecheck as pc
+    try:
+        return pc.check(payload.get("text") or "", session if session.base else None,
+                        use_trade=payload.get("trade", True), lock=session.lock)
+    except ValueError as e:
+        return JSONResponse({"error": str(e), "kind": "not_item"}, status_code=400)
+
+
+@app.get("/api/pricecheck/history")
+def pricecheck_history():
+    from soe.prices import pricecheck as pc
+    return {"history": [{k: v for k, v in h.items() if k != "raw"} | {"i": i} for i, h in enumerate(pc.HISTORY)]}
+
+
+@app.get("/api/pricecheck/history/{i}")
+def pricecheck_again(i: int):
+    from soe.prices import pricecheck as pc
+    if not 0 <= i < len(pc.HISTORY):
+        return JSONResponse({"error": "no such entry"}, status_code=404)
+    return pricecheck({"text": pc.HISTORY[i]["raw"]})
+
+
+def main(host: str = "127.0.0.1", port: int = 8770, open_browser: bool = False):
     import threading
     import time
     import webbrowser

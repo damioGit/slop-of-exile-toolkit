@@ -5,7 +5,7 @@
       "name": "soe-web",
       "runtimeExecutable": ".venv/Scripts/python.exe",
       "runtimeArgs": ["-m", "soe.web.app"],
-      "port": 8765
+      "port": 8770
     }
   ]
 }

@@ -1,7 +1,7 @@
 @echo off
-rem Starts Slop of Exile Helper and opens it in the browser.
-rem Closing this window stops the app.
-title Slop of Exile Helper
+rem Starts Slop of Exile Toolkit: the main window, the in-game overlays and hotkeys.
+rem Closing the main window stops the app.
+title Slop of Exile Toolkit
 cd /d "%~dp0.."
 chcp 65001 >nul
 
@@ -28,11 +28,10 @@ rem a new app version from GitHub (switch in the Data panel): after an update th
 
 rem exit code 3 = "Update the app" in the app: after the update the app starts again (without a new browser tab)
 set SOE_RESTART_CODE=3
-set OPEN=--open
 :run
-".venv\Scripts\python.exe" -m soe.web.app %OPEN%
+".venv\Scripts\python.exe" -m soe.desktop.app
 if errorlevel 3 if not errorlevel 4 (
-    set OPEN=
+
     echo Starting the new version...
     goto run
 )

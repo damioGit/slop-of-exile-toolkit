@@ -82,7 +82,7 @@ py -m venv .venv
 Main commands:
 
 ```bash
-.venv/Scripts/soe web                          # the app: http://127.0.0.1:8765
+.venv/Scripts/soe web                          # the app: http://127.0.0.1:8770
 .venv/Scripts/soe eval <PoB build code>        # DPS, EHP, resistances, attributes
 .venv/Scripts/soe refresh [--full]             # check / force a data update
 .venv/Scripts/soe update [tag]                 # new PoB: fetch -> engine check -> KB -> patch report

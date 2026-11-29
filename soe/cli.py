@@ -123,8 +123,11 @@ def main(argv=None):
     ds.add_parser("status", help="how many pages are saved and when")
     d.set_defaults(func=cmd_poe2db)
 
-    w = sub.add_parser("web", help="local web app (http://127.0.0.1:8765)")
-    w.add_argument("--port", type=int, default=8765)
+    dk = sub.add_parser("desktop", help="the toolkit: main window, in-game overlays and hotkeys")
+    dk.set_defaults(func=lambda a: __import__("soe.desktop.app", fromlist=["main"]).main())
+
+    w = sub.add_parser("web", help="local web app (http://127.0.0.1:8770)")
+    w.add_argument("--port", type=int, default=8770)
     w.add_argument("--host", default="127.0.0.1")
     w.add_argument("--open", action="store_true", help="open the browser when the app is ready")
     w.set_defaults(func=lambda a: __import__("soe.web.app", fromlist=["main"]).main(a.host, a.port, a.open))

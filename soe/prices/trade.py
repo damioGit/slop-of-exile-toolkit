@@ -62,7 +62,11 @@ def _req(url: str, body: dict | None = None, tries: int = 3):
                 continue
             if e.code in (403, 429):
                 raise TradeError("the trade site is refusing requests right now (rate limit); try again in a minute") from e
-            raise TradeError(f"trade site error {e.code}") from e
+            try:
+                msg = json.loads(e.read()).get("error", {}).get("message")
+            except Exception:
+                msg = None
+            raise TradeError(f"trade site error {e.code}" + (f": {msg}" if msg else "")) from e
         except urllib.error.URLError as e:
             raise TradeError(f"trade site not reachable: {e.reason}") from e
 

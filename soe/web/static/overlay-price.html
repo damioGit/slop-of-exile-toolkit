@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Price check</title>
+<style>
+:root {
+  --bg: rgba(16, 12, 9, .96); --panel: #1c1611; --panel-2: #261d15; --line: #3a2f22; --line-2: #5a4630;
+  --text: #e3d9c6; --muted: #9d907b; --gold: #c8aa6e; --gold-2: #e7cf95;
+  --good: #6cc28a; --bad: #e0675d; --warn: #e2b14a; --info: #7fa9de;
+  --r-normal: #c8c8c8; --r-magic: #8888ff; --r-rare: #ffff77; --r-unique: #af6025; --r-gem: #1ba29b; --r-currency: #aa9e82;
+  --implicit: #8888ff; --fractured: #a29162; --crafted: #b4b4ff; --desecrated: #c58adf; --rune: #b7c2c9;
+  --sans: "Segoe UI", system-ui, sans-serif; --mono: ui-monospace, "Cascadia Code", Consolas, monospace;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: transparent; }
+body { font: 13px/1.4 var(--sans); color: var(--text); user-select: none; }
+.box { background: var(--bg); border: 1px solid var(--line-2); border-radius: 6px; overflow: hidden;
+  box-shadow: 0 10px 30px rgba(0,0,0,.6); }
+.bar { display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 12px; background: var(--panel-2);
+  border-bottom: 1px solid var(--line); cursor: move; }
+.bar .title { flex: 1; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.bar button { background: none; border: 0; color: var(--muted); cursor: pointer; font-size: 13px; padding: 2px 6px;
+  border-radius: 3px; }
+.bar button:hover { color: var(--gold-2); background: rgba(255,255,255,.05); }
+.body { padding: 10px 12px 12px; }
+.name { font-size: 16px; font-weight: 600; line-height: 1.2; }
+.base { color: var(--muted); font-size: 12px; margin-top: 1px; }
+.r-Normal { color: var(--r-normal); } .r-Magic { color: var(--r-magic); } .r-Rare { color: var(--r-rare); }
+.r-Unique { color: var(--r-unique); } .r-Gem { color: var(--r-gem); } .r-Currency { color: var(--r-currency); }
+.price { margin: 10px 0 2px; display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.price .big { font-size: 26px; font-weight: 700; color: var(--gold-2); font-variant-numeric: tabular-nums; }
+.price .each { color: var(--muted); }
+.src { color: var(--muted); font-size: 11px; }
+.src a { color: var(--info); text-decoration: none; }
+.src a:hover { text-decoration: underline; }
+.warn { color: var(--warn); font-size: 12px; margin-top: 6px; }
+.err { color: var(--bad); }
+.sec { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); }
+.sec h4 { margin: 0 0 4px; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted);
+  font-weight: 600; }
+.score { font-size: 15px; font-weight: 600; }
+.up { color: var(--good); } .down { color: var(--bad); } .flat { color: var(--muted); }
+table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+td { padding: 1px 0; } td.n { text-align: right; font-family: var(--mono); font-size: 12px; }
+.mods { font-size: 12px; }
+.mods div { padding: 1px 0; }
+.mods .implicit, .mods .enchant { color: var(--implicit); } .mods .rune { color: var(--rune); }
+.mods .fractured { color: var(--fractured); } .mods .crafted { color: var(--crafted); }
+.mods .desecrated { color: var(--desecrated); } .mods .explicit { color: #a9a9ff; }
+.mods .tier { color: var(--muted); font-family: var(--mono); font-size: 11px; margin-left: 4px; }
+.hist { font-size: 12px; }
+.hist div { display: flex; gap: 8px; padding: 2px 4px; border-radius: 3px; cursor: pointer; }
+.hist div:hover { background: rgba(255,255,255,.05); }
+.hist .h-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hist .h-price { color: var(--gold); font-family: var(--mono); }
+.empty { color: var(--muted); padding: 18px 4px; text-align: center; }
+.empty kbd { font-family: var(--mono); background: var(--panel-2); border: 1px solid var(--line-2); border-radius: 3px;
+  padding: 0 5px; color: var(--text); }
+.spin { color: var(--muted); padding: 18px 4px; text-align: center; }
+.row { display: flex; gap: 8px; align-items: center; justify-content: space-between; }
+.chip { font-size: 11px; padding: 0 6px; border: 1px solid var(--line-2); border-radius: 10px; color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="box">
+  <div class="bar pywebview-drag-region">
+    <span class="title" data-pl="Wycena">Price check</span>
+    <button id="btnHub" title="Open the main window" data-pl-title="Otwórz główne okno">⌂</button>
+    <button id="btnClose" title="Close (Esc)" data-pl-title="Zamknij (Esc)">✕</button>
+  </div>
+  <div class="body" id="out"></div>
+</div>
+<script>
+let LANG = "en";
+try { LANG = localStorage.getItem("soe-lang") || ((navigator.language || "").toLowerCase().startsWith("pl") ? "pl" : "en"); } catch (e) {}
+function T(en, pl) { return LANG === "pl" ? pl : en; }
+function applyStaticLang() {
+  if (LANG !== "pl") return;
+  document.querySelectorAll("[data-pl]").forEach(el => { el.textContent = el.dataset.pl; });
+  document.querySelectorAll("[data-pl-title]").forEach(el => { el.title = el.dataset.plTitle; });
+}
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+const out = document.getElementById("out");
+const desk = () => (window.pywebview && window.pywebview.api) || null;
+
+const STAT = {
+  CombinedDPS: ["DPS", "DPS"], TotalDPS: ["Hit DPS", "DPS z trafień"], AverageHit: ["Average hit", "Średnie trafienie"],
+  MinionDPS: ["Minion DPS", "DPS minionów"], TotalEHP: ["Effective HP", "Efektywne HP"], Life: ["Life", "Życie"],
+  EnergyShield: ["Energy Shield", "Energy Shield"], Mana: ["Mana", "Mana"], Spirit: ["Spirit", "Spirit"],
+  Armour: ["Armour", "Pancerz"], Evasion: ["Evasion", "Unik"], FireResist: ["Fire res", "Odp. na ogień"],
+  ColdResist: ["Cold res", "Odp. na zimno"], LightningResist: ["Lightning res", "Odp. na błyskawice"],
+  ChaosResist: ["Chaos res", "Odp. na chaos"], Speed: ["Speed", "Szybkość"], CritChance: ["Crit chance", "Szansa na kryt"],
+};
+const ORDER = Object.keys(STAT);
+
+function fmtNum(v) {
+  const a = Math.abs(v);
+  if (a >= 1e6) return (v / 1e6).toFixed(2) + "M";
+  if (a >= 1e4) return (v / 1e3).toFixed(1) + "k";
+  return Number.isInteger(v) ? String(v) : v.toFixed(1);
+}
+function pctClass(p) { return p == null ? "flat" : p > 0.05 ? "up" : p < -0.05 ? "down" : "flat"; }
+function signed(p) { return p == null ? "" : (p > 0 ? "+" : "") + p.toFixed(1) + "%"; }
+
+function renderPrice(p) {
+  if (!p) return "";
+  if (p.error) return `<div class="price"><span class="err">${esc(T("Trade search failed: ", "Wyszukiwanie na trade nie wyszło: ") + p.error)}</span></div>`;
+  if (!p.source) return `<div class="price"><span class="flat">${esc(p.note || T("No price", "Brak ceny"))}</span></div>`;
+  let h = `<div class="price">`;
+  if (p.text) h += `<span class="big">${esc(p.text)}</span>`;
+  else h += `<span class="big flat">${T("not listed", "brak ofert")}</span>`;
+  if (p.qty > 1) h += `<span class="each">${esc(p.qty)} × ${esc(p.each_text)}</span>`;
+  h += `</div><div class="src">`;
+  if (p.source === "poe.ninja") {
+    h += `poe.ninja · ${esc(p.league)}`;
+  } else {
+    const n = p.found || 0;
+    h += `${T("trade", "trade")} · ${esc(p.league)} · ${n} ${T(n === 1 ? "listing" : "listings", "ofert")}`;
+    if (p.min_text && p.max_text && p.min_text !== p.max_text) h += ` · ${T("cheapest", "najtańsze")} ${esc(p.min_text)} – ${esc(p.max_text)}`;
+    if (p.searched != null) h += ` · ${T("searched by", "szukane po")} ${p.searched} ${T("mods", "modach")}`;
+    if (p.link) h += ` · <a href="#" data-link="${esc(p.link)}">${T("open on trade", "otwórz na trade")}</a>`;
+  }
+  h += `</div>`;
+  if (p.unknown_mods && p.unknown_mods.length)
+    h += `<div class="warn">${esc(T("Not searched (trade does not know them): ", "Pominięte (trade ich nie zna): ") + p.unknown_mods.join("; "))}</div>`;
+  if (p.source === "trade" && p.found && p.listings && p.listings.length && !p.text)
+    h += `<div class="warn">${T("Listings without a price in divine; check them on the site.", "Oferty bez ceny w divine; sprawdź na stronie.")}</div>`;
+  return h;
+}
+
+function renderBuild(b) {
+  if (!b) return "";
+  if (b.note) return `<div class="sec"><h4>${T("Your build", "Twój build")}</h4><div class="flat">${esc(b.note)}</div></div>`;
+  const s = b.score || 0;
+  const verdict = s > 1 ? T("upgrade", "ulepszenie") : s < -1 ? T("worse than yours", "gorszy niż Twój") : T("about the same", "mniej więcej to samo");
+  let h = `<div class="sec"><h4>${T("Your build", "Twój build")} · ${esc(b.slot)}${b.replaces ? " · " + T("instead of", "zamiast") + " " + esc(b.replaces) : ""}</h4>`;
+  h += `<div class="row"><span class="score ${pctClass(s)}">${esc(verdict)}</span>`;
+  const parts = [];
+  if (b.dps_pct != null) parts.push(`DPS <b class="${pctClass(b.dps_pct)}">${signed(b.dps_pct)}</b>`);
+  if (b.ehp_pct != null) parts.push(`EHP <b class="${pctClass(b.ehp_pct)}">${signed(b.ehp_pct)}</b>`);
+  h += `<span>${parts.join(" · ")}</span></div>`;
+  const rows = ORDER.filter(k => b.changes && b.changes[k]).slice(0, 8);
+  if (rows.length) {
+    h += `<table>`;
+    for (const k of rows) {
+      const [a, c, d, p] = b.changes[k];
+      h += `<tr><td>${esc(T(...STAT[k]))}</td><td class="n">${fmtNum(a)} → ${fmtNum(c)}</td><td class="n ${pctClass(d)}">${d > 0 ? "+" : ""}${fmtNum(d)}</td></tr>`;
+    }
+    h += `</table>`;
+  }
+  const res = ["FireResist", "ColdResist", "LightningResist"].filter(k => b.changes && b.changes[k] && b.changes[k][1] < 75 && b.changes[k][0] >= 75);
+  if (res.length) h += `<div class="warn">${T("Drops below the 75% resistance cap: ", "Spada poniżej 75% odporności: ")}${res.map(k => esc(T(...STAT[k]))).join(", ")}</div>`;
+  return h + `</div>`;
+}
+
+function renderMods(item) {
+  if (!item.mods || !item.mods.length) return "";
+  let h = `<div class="sec mods"><h4>${T("Mods", "Mody")}</h4>`;
+  for (const m of item.mods) {
+    const tag = m.source !== "explicit" ? ` <span class="tier">${esc(m.source)}</span>` : "";
+    const tier = m.tier ? `<span class="tier" title="${m.kind === "prefix" ? T("prefix", "prefiks") : m.kind === "suffix" ? T("suffix", "sufiks") : ""}">${m.kind ? (m.kind === "prefix" ? "P " : "S ") : ""}T${m.tier}</span>` : "";
+    h += `<div class="${esc(m.source)}">${esc(m.text)}${tier}${tag}</div>`;
+  }
+  return h + `</div>`;
+}
+
+let history = [];
+function renderHistory() {
+  const rows = history.slice(1, 7);
+  if (!rows.length) return "";
+  let h = `<div class="sec hist"><h4>${T("Earlier", "Wcześniej")}</h4>`;
+  for (const r of rows)
+    h += `<div data-hist="${r.i}"><span class="h-name r-${esc(r.rarity)}">${esc(r.name)}</span><span class="h-price">${esc(r.text || "–")}</span></div>`;
+  return h + `</div>`;
+}
+
+function render(res) {
+  const it = res.item;
+  const name = it.name === it.base ? esc(it.name) : `${esc(it.name)}`;
+  let h = `<div class="name r-${esc(it.rarity)}">${name}</div>`;
+  const meta = [];
+  if (it.name !== it.base) meta.push(esc(it.base));
+  if (it.ilvl) meta.push(`ilvl ${it.ilvl}`);
+  if (it.level) meta.push(`${T("level", "poziom")} ${it.level}`);
+  if (it.quality) meta.push(`${it.quality}% ${T("quality", "jakości")}`);
+  if (it.sockets) meta.push(`${it.sockets} ${T("sockets", "gniazd")}`);
+  if (it.corrupted) meta.push(`<span class="err">${T("corrupted", "skażony")}</span>`);
+  if (it.unidentified) meta.push(T("unidentified", "niezidentyfikowany"));
+  if (meta.length) h += `<div class="base">${meta.join(" · ")}</div>`;
+  h += renderPrice(res.price) + renderBuild(res.build) + renderMods(it) + renderHistory();
+  out.innerHTML = h;
+  fit();
+}
+
+function showEmpty() {
+  out.innerHTML = `<div class="empty">${T("Hover an item in game and press", "Najedź na item w grze i naciśnij")} <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>D</kbd>.<br>
+    ${T("Or paste item text here", "Albo wklej tutaj tekst itemu")} (<kbd>Ctrl</kbd>+<kbd>V</kbd>).</div>` + renderHistory();
+  fit();
+}
+
+async function loadHistory() {
+  try { history = (await (await fetch("/api/pricecheck/history")).json()).history || []; } catch (e) { history = []; }
+}
+
+async function post(url, body) {
+  const r = await fetch(url, body === undefined ? {headers: {"X-SOE-Lang": LANG}} :
+    {method: "POST", headers: {"Content-Type": "application/json", "X-SOE-Lang": LANG}, body: JSON.stringify(body)});
+  return r.json();
+}
+
+async function show(promise) {
+  out.innerHTML = `<div class="spin">${T("Checking the price…", "Sprawdzam cenę…")}</div>`;
+  fit();
+  try {
+    const res = await promise;
+    if (res.error) {
+      out.innerHTML = `<div class="empty err">${esc(res.kind === "not_item" ? T("That is not an item copied from the game.", "To nie jest item skopiowany z gry.") : res.error)}</div>`;
+      fit();
+      return;
+    }
+    await loadHistory();
+    render(res);
+  } catch (e) {
+    out.innerHTML = `<div class="empty err">${esc(T("The app is not responding: ", "Aplikacja nie odpowiada: ") + e)}</div>`;
+    fit();
+  }
+}
+
+// called by the desktop app with the copied item text
+window.check = text => show(post("/api/pricecheck", {text}));
+window.setLang = l => { LANG = l; applyStaticLang(); };
+
+document.addEventListener("paste", e => {
+  const text = (e.clipboardData || window.clipboardData).getData("text");
+  if (text) window.check(text);
+});
+document.addEventListener("keydown", e => { if (e.key === "Escape") hide(); });
+document.getElementById("btnClose").onclick = hide;
+document.getElementById("btnHub").onclick = () => { const d = desk(); d ? d.open_hub() : window.open("/", "_blank"); };
+out.addEventListener("click", e => {
+  const a = e.target.closest("[data-link]");
+  if (a) { e.preventDefault(); const d = desk(); d ? d.open_url(a.dataset.link) : window.open(a.dataset.link, "_blank"); return; }
+  const h = e.target.closest("[data-hist]");
+  if (h) show(post("/api/pricecheck/history/" + h.dataset.hist));
+});
+function hide() { const d = desk(); if (d) d.hide("price"); }
+// the desktop window follows the content height
+function fit() {
+  const d = desk();
+  if (d && d.fit) requestAnimationFrame(() => d.fit("price", Math.ceil(document.querySelector(".box").getBoundingClientRect().height) + 2));
+}
+
+applyStaticLang();
+loadHistory().then(showEmpty);
+</script>
+</body>
+</html>
