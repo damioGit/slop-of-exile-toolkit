@@ -187,6 +187,28 @@ class Prices:
                     old = idx.get(key)
                     if old is None or (rec["divine"] < old["divine"] and not rec["corrupted"]):
                         idx[key] = rec
+        # GGG's own Currency Exchange history (official, public): real trades, preferred for what it covers
+        self.exchange_items = 0
+        if os.environ.get("SOE_GGG_EXCHANGE") != "0":
+            try:
+                from soe.prices.ggg_exchange import Exchange
+
+                ex = Exchange(self.cache_dir, offline=self.offline)
+                ex.refresh()
+                for name, rec in ex.prices(self.league).items():
+                    old = idx.get(_norm(name)) or {}
+                    idx[_norm(name)] = {**old, "name": name, "divine": rec["divine"], "volume": rec["volume"],
+                                        "type": old.get("type") or "Exchange", "source": "GGG exchange"}
+                    self.exchange_items += 1
+                self.errors += [f"GGG exchange {e}" for e in ex.errors]
+                ex_rate = idx.get("exalted orb", {}).get("divine")
+                ch_rate = idx.get("chaos orb", {}).get("divine")
+                if ex_rate and idx["exalted orb"].get("source") == "GGG exchange":
+                    self.rates["exalted"] = round(1 / ex_rate, 1)
+                if ch_rate and idx["chaos orb"].get("source") == "GGG exchange":
+                    self.rates["chaos"] = round(1 / ch_rate, 2)
+            except Exception as e:  # the official source must never break prices from the cache
+                self.errors.append(f"GGG exchange: {type(e).__name__}")
         # Divine Orb itself is the unit
         idx.setdefault("divine orb", {"name": "Divine Orb", "divine": 1.0, "type": "Currency"})
         self._index = idx
@@ -228,7 +250,8 @@ class Prices:
         idx = self.index
         return {"league": self.league, "items": len(idx), "divine_in_exalted": self.rates.get("exalted"),
                 "divine_in_chaos": self.rates.get("chaos"), "stale_types": self.stale, "errors": self.errors,
-                "source": "poe.ninja"}
+                "source": "GGG currency exchange + poe.ninja" if getattr(self, "exchange_items", 0) else "poe.ninja",
+                "exchange_items": getattr(self, "exchange_items", 0), "ninja_blocked": self.blocked()}
 
 
 _default: Prices | None = None

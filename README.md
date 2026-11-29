@@ -9,6 +9,8 @@ Everything runs on your computer and your build stays with you. English and Poli
 > **Claude is not required.** The whole app works without AI. Claude is an optional extra for people who have
 > Claude Code (see [below](#optional-claude)).
 
+This product isn't affiliated with or endorsed by Grinding Gear Games in any way.
+
 ## Install (Windows 10/11)
 
 1. Download `slop-of-exile-toolkit-vX.Y.Z.zip` from **[Releases](https://github.com/damioGit/slop-of-exile-toolkit/releases/latest)** and unzip it somewhere it can stay (about 1 GB).

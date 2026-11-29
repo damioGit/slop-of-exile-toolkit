@@ -86,7 +86,8 @@ function spark(data, w = 70, h = 20) {
   return `<svg class="sp" viewBox="0 0 ${w} ${h}" style="width:${w}px;height:${h}px"><polyline fill="none" stroke="${col}" stroke-width="1.5" points="${d}"/></svg>`;
 }
 function chg(v) { return v == null ? `<span class="muted">–</span>` : `<span class="${v > 0 ? "up" : v < 0 ? "down" : ""}">${v > 0 ? "+" : ""}${v.toFixed(1)}%</span>`; }
-function trade(r) { return r.volume != null ? `${Math.round(r.volume)} <span class="muted">div/d</span>` : r.listings != null ? `${r.listings} <span class="muted">${T("listed", "ofert")}</span>` : "–"; }
+function trade(r) { if (r.unit === "traded") return `${Math.round(r.volume).toLocaleString()} <span class="muted">${T("traded / day", "wymienione / dzień")}</span>`;
+  return r.volume != null ? `${Math.round(r.volume)} <span class="muted">div/d</span>` : r.listings != null ? `${r.listings} <span class="muted">${T("listed", "ofert")}</span>` : "–"; }
 
 function rowHtml(r) {
   return `<tr class="r ${r.liquid ? "" : "thin"}" data-name="${esc(r.name)}">

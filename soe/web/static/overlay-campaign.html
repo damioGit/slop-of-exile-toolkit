@@ -80,6 +80,8 @@ body { font: 13px/1.35 var(--sans); color: var(--text); user-select: none; }
     <div class="row"><button id="btnSave" data-pl="Zapisz">Save</button>
       <button id="btnCampaign" data-pl="Zacznij kampanię od nowa">Restart the campaign</button>
       <span class="act" id="logInfo"></span></div>
+    <label class="act" style="display:flex;gap:6px;align-items:flex-start"><input type="checkbox" id="readLog" style="margin-top:2px">
+      <span data-pl="Czytaj log gry (Client.txt): toolkit tylko czyta ten plik, żeby wiedzieć, w jakiej strefie jesteś, kiedy awansujesz i kto do Ciebie pisze. Nic nie jest nigdzie wysyłane. Wyłączone = kampania i timer nie działają.">Read the game log (Client.txt): the toolkit only reads this file to know which zone you are in, when you level up and who whispers you. Nothing is sent anywhere. Off = the campaign guide and timer do not work.</span></label>
     <div class="act" data-pl="W grze: F6 pokazuje i chowa tę nakładkę. Timer startuje sam, gdy nowa postać wchodzi do The Riverbank.">In game: F6 shows and hides this overlay. The timer starts by itself when a new character enters The Riverbank.</div>
   </div>
 </div>
@@ -163,9 +165,11 @@ function renderSettings() {
   if (!FULL || !S) return;
   if (document.activeElement !== $("logPath")) $("logPath").value = S.log.path || "";
   if (document.activeElement !== $("charName")) $("charName").value = S.character ? S.character.name : "";
-  $("logInfo").textContent = S.log.found ? T("reading the log", "czytam log") : T("log not found", "nie znalazłem logu");
+  $("readLog").checked = S.log.reading !== false;
+  $("logInfo").textContent = S.log.reading === false ? T("log reading is off", "czytanie logu wyłączone") : S.log.found ? T("reading the log", "czytam log") : T("log not found", "nie znalazłem logu");
 }
 $("btnSave").onclick = () => post("/api/game/settings", {client_log: $("logPath").value.trim() || null, character: $("charName").value.trim() || null});
+$("readLog").onchange = () => post("/api/game/settings", {read_log: $("readLog").checked});
 $("btnCampaign").onclick = () => post("/api/game/reset", {what: "campaign"});
 $("body").addEventListener("click", e => { const s = e.target.closest("[data-step]"); if (s) post("/api/game/step", {id: s.dataset.step}); });
 $("btnRun").onclick = () => post("/api/game/reset", {what: "run"});

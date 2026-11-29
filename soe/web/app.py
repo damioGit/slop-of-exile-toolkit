@@ -711,6 +711,8 @@ def game_settings(payload: dict = Body(...)):
     from soe.game import service
     if "client_log" in payload:
         service.set_log(payload.get("client_log"))
+    if "read_log" in payload:
+        service.set_reading(bool(payload["read_log"]))
     if "character" in payload:
         tr = service.tracker()
         tr.saved["character"] = payload.get("character") or None

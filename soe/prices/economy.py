@@ -31,9 +31,27 @@ MIN_VOLUME = 20      # exchange: divine-value traded per day
 MIN_LISTINGS = 10    # uniques: listings
 
 
+GGG = "GGGExchange"  # GGG's own currency exchange history (official, public)
+LABELS[GGG] = ("Currency exchange (GGG, real trades)", "Wymiana walut (GGG, prawdziwe transakcje)")
+
+
 def categories() -> list[dict]:
-    return [{"type": k, "label": t(*LABELS.get(k, (k, k))), "kind": "exchange" if k in EXCHANGE_TYPES else "stash"}
-            for k in EXCHANGE_TYPES + UNIQUE_TYPES]
+    return [{"type": GGG, "label": t(*LABELS[GGG]), "kind": "ggg"}] + \
+        [{"type": k, "label": t(*LABELS.get(k, (k, k))), "kind": "exchange" if k in EXCHANGE_TYPES else "stash"}
+         for k in EXCHANGE_TYPES + UNIQUE_TYPES]
+
+
+def _ggg_table(prices) -> list[dict]:
+    from urllib.parse import quote
+
+    from soe.prices.ggg_exchange import Exchange
+
+    ex = Exchange(prices.cache_dir, offline=prices.offline)
+    rows = []
+    for name, rec in ex.prices(prices.league).items():
+        rows.append({"name": name, "type": GGG, "divine": rec["divine"], "volume": rec["volume"], "listings": None,
+                     "change": None, "spark": [], "image": "/api/icon?name=" + quote(name), "unit": "traded"})
+    return rows
 
 
 def _spark(s: dict | None) -> tuple[float | None, list]:
@@ -43,11 +61,15 @@ def _spark(s: dict | None) -> tuple[float | None, list]:
 
 
 def table(prices, typ: str) -> list[dict]:
-    kind = "exchange" if typ in EXCHANGE_TYPES else "stash" if typ in UNIQUE_TYPES else None
+    kind = "exchange" if typ in EXCHANGE_TYPES else "stash" if typ in UNIQUE_TYPES else "ggg" if typ == GGG else None
     if not kind:
         raise ValueError(f"unknown category {typ}")
-    data = prices._load(kind, typ) or {}
     rows = []
+    if kind == "ggg":
+        rows = _ggg_table(prices)
+        data = {}
+    else:
+        data = prices._load(kind, typ) or {}
     if kind == "exchange":
         items = {i["id"]: i for i in data.get("items", [])}
         for ln in data.get("lines", []):
@@ -85,6 +107,8 @@ def movers(prices, limit: int = 25, min_divine: float = 0.05) -> dict:
     """Biggest 7-day risers and fallers among items that trade."""
     rows = []
     for c in categories():
+        if c["type"] == GGG:
+            continue  # no 7-day change in GGG's digests
         try:
             rows += [r for r in table(prices, c["type"]) if r["liquid"] and r["change"] is not None
                      and r["divine"] >= min_divine and not r.get("corrupted")]
