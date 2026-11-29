@@ -975,6 +975,13 @@ def well_analyse(payload: dict = Body(...)):
         return JSONResponse({"error": str(e)}, status_code=400)
 
 
+@app.get("/api/launch/check")
+def launch_check(save: bool = False):
+    """Big-patch readiness: data sources, the code's assumptions about the game, changes since the last snapshot."""
+    from soe.pipeline import launch
+    return locked(launch.run, False, session.pob, save)
+
+
 def main(host: str = "127.0.0.1", port: int = 8770, open_browser: bool = False):
     import threading
     import time

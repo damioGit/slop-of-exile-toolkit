@@ -41,7 +41,7 @@ WAYSTONE = [
     ("w_quant", "Item quantity", "Ilość itemów", r"quantity of items|item quantity", None, "good"),
     ("w_pack", "Pack size", "Wielkość paczek", r"pack size", None, "good"),
     ("w_rare", "More rare monsters", "Więcej rzadkich potworów", r"increased rare monsters", None, "good"),
-    ("w_magic", "More magic monsters", "Więcej magicznych potworów", r"increased magic monsters", None, "good"),
+    ("w_magic", "More magic monsters", "Więcej magicznych potworów", r"magic monsters: |magic and rare monsters|number of magic packs", None, "good"),
     ("w_waystones", "More waystones found", "Więcej waystone'ów", r"waystones found", None, "good"),
 ]
 TABLET = []

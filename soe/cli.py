@@ -123,6 +123,11 @@ def main(argv=None):
     ds.add_parser("status", help="how many pages are saved and when")
     d.set_defaults(func=cmd_poe2db)
 
+    la = sub.add_parser("launch", help="1.0 / big patch check: every data source, the code's assumptions, a report")
+    la.add_argument("--refresh", action="store_true", help="refresh every data source first (launch day)")
+    la.set_defaults(func=lambda a: sys.exit(__import__("soe.pipeline.launch", fromlist=["main"]).main(
+        ["--refresh"] if a.refresh else [])))
+
     dk = sub.add_parser("desktop", help="the toolkit: main window, in-game overlays and hotkeys")
     dk.set_defaults(func=lambda a: __import__("soe.desktop.app", fromlist=["main"]).main())
 

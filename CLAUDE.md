@@ -60,5 +60,6 @@ When the user pastes a build code or asks about their build, use the `soe` tools
 - Real-character check: `scripts/fetch_corpus.py` then `scripts/run_corpus.py` (data/corpus, never commit other players' characters). Run it after engine changes.
 - Auto-update: `soe/pipeline/autoupdate.py` checks at app start and on page visits (every 6 h): new PoB release (update + engine check + KB + poe2db, then the app swaps sessions), stale poe2db pages, prices, app commits behind origin (pulled only on the player's click; `scripts/start.bat` restarts on exit code 3). `SOE_AUTOUPDATE=0` turns it off. Force update (panel button "Force a full update", or `soe refresh --full`): rebuilds the KB, refetches all poe2db pages, crafting rules and prices, re-downloads a damaged PoB, pulls the app and restarts it.
 - Web page: one syntax error blanks the whole app; `tests/test_page_js.py` runs `node --check` on its script
+- Big patch / 1.0: `soe launch [--refresh]` (soe/pipeline/launch.py: every data source with a fingerprint, checks of what the code assumes, report in data/launch/; runbook docs/launch-1.0.md). A feature that depends on game data adds its source and a check there.
 - Launch day: `soe update [tag]` (fetch → engine check on tests/builds → new KB → patch report in data/), `soe compare old new`
 - MCP tools answer in English (MCP clients translate)

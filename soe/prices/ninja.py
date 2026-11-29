@@ -90,7 +90,7 @@ class Prices:
             f.write_text(json.dumps(data), encoding="utf-8")
             return data
         except Exception as e:
-            self.errors.append(f"{typ}: {type(e).__name__}")
+            self.errors.append(f"{typ}: {type(e).__name__}" + (f" {e.code}" if hasattr(e, "code") else ""))
             if f.exists():
                 self.stale.append(typ)
                 return json.loads(f.read_text(encoding="utf-8"))

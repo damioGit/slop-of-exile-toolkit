@@ -1435,7 +1435,9 @@ async function dataStatus() {
     ${u.restart_needed ? `<div class="finding warn">${T("The app downloaded a new version of its code: close the app window and start it again (the shortcut restarts it by itself).", "Appka pobrała nową wersję kodu: zamknij okno appki i uruchom ją ponownie (skrótem uruchamia się sama).")}</div>` : ""}
     <div class="row"><button class="ghost" id="btnDataNow" ${u.running ? "disabled" : ""}>${T("Check and update now", "Sprawdź i zaktualizuj teraz")}</button>
       <button class="ghost" id="btnDataFull" ${u.running ? "disabled" : ""} title="${T("Downloads everything again, whatever the last check said", "Pobiera wszystko od nowa, niezależnie od ostatniego sprawdzenia")}">${T("Force a full update", "Wymuś pełną aktualizację")}</button>
-      ${s.app.behind ? `<button id="btnAppUpdate">${T("Update the app", "Aktualizuj appkę")}</button>` : ""}</div>`;
+      ${s.app.behind ? `<button id="btnAppUpdate">${T("Update the app", "Aktualizuj appkę")}</button>` : ""}
+      <button class="ghost" id="btnLaunch" title="${T("Checks every data source and what the app assumes about the game (tree, uniques, mods, zones, prices); use it after a big patch like 1.0", "Sprawdza każde źródło danych i to, co appka zakłada o grze (drzewko, unikaty, mody, strefy, ceny); użyj po dużym patchu jak 1.0")}">${T("Big patch check", "Kontrola po dużym patchu")}</button></div>
+    <div id="launchOut"></div>`;
   if (!s.ok && !u.running) $("#dataPanel").open = true;
   if ($("#btnRulesOk")) $("#btnRulesOk").onclick = e => busy(e.target, async () => { await api("/api/rules/accept", {body: {}}); dataStatus(); });
   if ($("#chkAutoApp")) $("#chkAutoApp").onchange = async e => {
@@ -1450,6 +1452,12 @@ async function dataStatus() {
       state.fullUpdate = true; dataStatus();
     });
   };
+  $("#btnLaunch").onclick = e => busy(e.target, async () => {
+    const r = await api("/api/launch/check?save=true");
+    const row = p => `<div class="finding ${p.level === "error" ? "bad" : "warn"}"><b>${esc(p.source)}</b>: ${esc(p.text)}${p.fix ? `<div class="small muted">${esc(p.fix)}</div>` : ""}</div>`;
+    $("#launchOut").innerHTML = (r.problems.length ? r.problems.map(row).join("") : `<p class="small pos">${T("Everything the app relies on is in place.", "Wszystko, na czym appka polega, jest na miejscu.")}</p>`) +
+      `<details class="small"><summary>${T("Changes since the last check", "Zmiany od ostatniej kontroli")} (${r.changes.length})</summary><pre>${esc(r.changes.join(String.fromCharCode(10)))}</pre></details>`;
+  });
   $("#btnDataNow").onclick = e => busy(e.target, async () => { await api("/api/data_update", {body: {what: "data"}}); toast(T("Checking and updating in the background.", "Sprawdzam i aktualizuję w tle.")); dataStatus(); });
   if ($("#btnAppUpdate")) $("#btnAppUpdate").onclick = e => busy(e.target, async () => {
     const r = await api("/api/data_update", {body: {what: "app"}});
