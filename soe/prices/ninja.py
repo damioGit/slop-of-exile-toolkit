@@ -5,9 +5,14 @@ Two poe.ninja endpoints:
   /poe2/api/economy/stash/current/item/overview?league=..&type=UniqueArmours|...
 Both quote `primaryValue` in Divine Orbs; `core.rates` gives exalted/chaos per divine.
 
-League: SOE_LEAGUE env var, else the newest softcore league poe.ninja indexes (not Standard).
+League: SOE_LEAGUE env var, else the first entry of /poe2/api/economy/leagues (the current challenge league).
 Cache: data/prices/<league>/<type>.json, refreshed after `ttl` seconds; when poe.ninja cannot be
 reached, the last cached copy is used and marked stale. Prices are never invented: unknown = None.
+
+poe.ninja's rules (poe.ninja/docs/api, read 2026-11-29): only the economy endpoints are for third parties; send a
+User-Agent that names the app; respect the HTTP cache (ETag); PoE 2 data refreshes about hourly, so do not poll
+faster; keep concurrency and volume low. This module: one request at a time, conditional requests with the saved
+ETag, at most once an hour per category, and after a refusal (403/429) no request at all for a few hours.
 """
 from __future__ import annotations
 
@@ -15,25 +20,41 @@ import json
 import os
 import re
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 CACHE = ROOT / "data" / "prices"
 API = "https://poe.ninja/poe2/api"
-UA = "Mozilla/5.0 (compatible; slop-of-exile-helper)"
+UA = os.environ.get("SOE_NINJA_UA") or "slop-of-exile-toolkit/0.3 (local Path of Exile 2 toolkit, economy endpoints only)"
+BLOCK_BACKOFF = 6 * 3600  # after poe.ninja refuses us, wait this long before asking again
 
-EXCHANGE_TYPES = ["Currency", "Essences", "Runes", "Fragments", "SoulCores", "UncutGems", "LineageSupportGems",
-                  "Abyss", "Ritual", "Expedition", "Delirium", "Breach"]
-UNIQUE_TYPES = ["UniqueWeapons", "UniqueArmours", "UniqueAccessories", "UniqueFlasks", "UniqueCharms", "UniqueJewels"]
+# accepted type values from poe.ninja/docs/api (PoE 2)
+EXCHANGE_TYPES = ["Currency", "Fragments", "Abyss", "UncutGems", "LineageSupportGems", "Essences", "SoulCores",
+                  "Idols", "Runes", "Ritual", "Expedition", "Delirium", "Breach", "Verisium"]
+UNIQUE_TYPES = ["UniqueWeapons", "UniqueArmours", "UniqueAccessories", "UniqueFlasks", "UniqueCharms", "UniqueJewels",
+                "UniqueSanctumRelics", "UniqueTablets", "PrecursorTablets"]
 
 
-def _get(url: str, timeout: int = 20):
-    req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "application/json"})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        return json.loads(r.read())
+class NotModified(Exception):
+    pass
+
+
+def _get(url: str, timeout: int = 20, etag: str | None = None):
+    """GET JSON -> (data, etag). With an ETag, an unchanged answer (304) raises NotModified."""
+    headers = {"User-Agent": UA, "Accept": "application/json"}
+    if etag:
+        headers["If-None-Match"] = etag
+    req = urllib.request.Request(url, headers=headers)
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return json.loads(r.read()), r.headers.get("ETag")
+    except urllib.error.HTTPError as e:
+        if e.code == 304:
+            raise NotModified() from e
+        raise
 
 
 def _norm(name: str) -> str:
@@ -61,17 +82,45 @@ class Prices:
         self._league_at = time.time()
         cached = self.cache_dir / "_league.json"
         try:
-            if self.offline:
+            if self.offline or self.blocked():
                 raise OSError("offline")
-            state = _get(f"{API}/data/index-state")
-            leagues = [lg["name"] for lg in state.get("economyLeagues", [])
-                       if lg.get("indexed") and not lg.get("hardcore") and lg["name"] != "Standard"]
-            self._league = leagues[0] if leagues else "Standard"
+            leagues, _ = _get(f"{API}/economy/leagues")  # first entry = the current challenge league
+            first = leagues[0] if leagues else {}
+            self._league = first.get("name") or "Standard"
+            self._league_id = first.get("id") or self._league
             cached.parent.mkdir(parents=True, exist_ok=True)
-            cached.write_text(json.dumps({"league": self._league, "at": time.time()}), encoding="utf-8")
-        except Exception:
-            self._league = json.loads(cached.read_text(encoding="utf-8"))["league"] if cached.exists() else "Standard"
+            cached.write_text(json.dumps({"league": self._league, "id": self._league_id, "at": time.time()}),
+                              encoding="utf-8")
+        except Exception as e:
+            self._note_refusal(e)
+            d = json.loads(cached.read_text(encoding="utf-8")) if cached.exists() else {}
+            self._league = d.get("league") or "Standard"
+            self._league_id = d.get("id") or self._league
         return self._league
+
+    @property
+    def league_id(self) -> str:
+        """The league as poe.ninja's economy endpoints want it (the id from /economy/leagues)."""
+        name = self.league
+        return getattr(self, "_league_id", None) or name
+
+    # ---- being a good client ----------------------------------------------------------
+    def _block_file(self) -> Path:
+        return self.cache_dir / "_blocked.json"
+
+    def blocked(self) -> bool:
+        try:
+            until = json.loads(self._block_file().read_text(encoding="utf-8")).get("until", 0)
+        except (OSError, ValueError):
+            return False
+        return time.time() < until
+
+    def _note_refusal(self, e: Exception) -> None:
+        code = getattr(e, "code", None)
+        if code in (403, 429):
+            self.cache_dir.mkdir(parents=True, exist_ok=True)
+            self._block_file().write_text(json.dumps({"until": time.time() + BLOCK_BACKOFF, "code": code,
+                                                      "at": time.time()}), encoding="utf-8")
 
     # ---- fetching ------------------------------------------------------------------
     def _file(self, kind: str, typ: str) -> Path:
@@ -82,14 +131,28 @@ class Prices:
         fresh = f.exists() and time.time() - f.stat().st_mtime < self.ttl
         if fresh or self.offline:
             return json.loads(f.read_text(encoding="utf-8")) if f.exists() else None
+        if self.blocked():
+            self.errors.append(f"{typ}: waiting (poe.ninja refused earlier)")
+            if f.exists():
+                self.stale.append(typ)
+                return json.loads(f.read_text(encoding="utf-8"))
+            return None
         url = f"{API}/economy/{kind}/current/{'overview' if kind == 'exchange' else 'item/overview'}?" + \
-              urllib.parse.urlencode({"league": self.league, "type": typ})
+              urllib.parse.urlencode({"league": self.league_id, "type": typ})
+        etag_file = f.with_suffix(".etag")
+        etag = etag_file.read_text(encoding="utf-8").strip() if (f.exists() and etag_file.exists()) else None
         try:
-            data = _get(url)
+            data, new_etag = _get(url, etag=etag)
             f.parent.mkdir(parents=True, exist_ok=True)
             f.write_text(json.dumps(data), encoding="utf-8")
+            if new_etag:
+                etag_file.write_text(new_etag, encoding="utf-8")
             return data
+        except NotModified:
+            os.utime(f)  # unchanged: the saved copy counts as fresh again
+            return json.loads(f.read_text(encoding="utf-8"))
         except Exception as e:
+            self._note_refusal(e)
             self.errors.append(f"{typ}: {type(e).__name__}" + (f" {e.code}" if hasattr(e, "code") else ""))
             if f.exists():
                 self.stale.append(typ)
@@ -98,8 +161,7 @@ class Prices:
 
     def _build_index(self):
         jobs = [("exchange", t) for t in EXCHANGE_TYPES] + [("stash", t) for t in UNIQUE_TYPES]
-        with ThreadPoolExecutor(6) as ex:
-            results = list(ex.map(lambda kt: (kt, self._load(*kt)), jobs))
+        results = [(kt, self._load(*kt)) for kt in jobs]  # one request at a time (poe.ninja asks for low concurrency)
         idx: dict[str, dict] = {}
         for (kind, typ), data in results:
             if not data:

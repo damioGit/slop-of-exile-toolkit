@@ -1,80 +1,29 @@
-"""Character import from poe.ninja, with poe.ninja replaced by fakes (no network in tests)."""
-import io
-import urllib.error
+"""Character import from poe.ninja is off: poe.ninja allows apps only its economy endpoints."""
+import urllib.request
 
 import pytest
 
 import soe.prices.characters as ch
-from soe.advisor.session import Session
-
-STATE = {"snapshotVersions": [
-    {"url": "forbiddenrites", "name": "Forbidden Rites", "version": "v1", "snapshotName": "forbidden-rites"},
-    {"url": "runesofaldur", "name": "Runes of Aldur", "version": "v2", "snapshotName": "runes-of-aldur"},
-    {"url": "runesofaldurhc", "name": "HC Runes of Aldur", "version": "v3", "snapshotName": "hc-runes-of-aldur"},
-]}
 
 
-def _http(code):
-    return urllib.error.HTTPError("u", code, "x", {}, io.BytesIO(b""))
+def test_import_explains_and_never_calls_the_network(monkeypatch):
+    def no_network(*a, **k):
+        raise AssertionError("the importer must not call poe.ninja")
+
+    monkeypatch.setattr(urllib.request, "urlopen", no_network)
+    with pytest.raises(ch.Unavailable, match="Path of Building"):
+        ch.fetch_character("Gracz#1234", "Postac")
 
 
-def fake_get(code_for, blocked=False):
-    def _get(url, tries=3):
-        if blocked:
-            raise _http(403)
-        if url.endswith("index-state"):
-            return STATE
-        for version, code in code_for.items():
-            if f"/builds/{version}/character" in url:
-                return {"account": "Gracz-1234", "name": "Przykladowa_Postac", "league": "Runes of Aldur",
-                        "class": "Spirit Walker", "level": 100, "pathOfBuildingExport": code,
-                        "updatedUtc": "2026-06-27"}
-        raise _http(404)
-    return _get
+def test_no_forbidden_poe_ninja_endpoints_in_the_code():
+    """Only poe.ninja's economy endpoints may be called (poe.ninja/docs/api)."""
+    from pathlib import Path
 
-
-def test_parse_ref():
-    assert ch.parse_ref("https://poe.ninja/poe2/builds/runesofaldur/character/Gracz-1234/Przykladowa_Postac?i=1") == \
-        ("Gracz-1234", "Przykladowa_Postac", "runesofaldur")
-    assert ch.parse_ref("Gracz#1234", "Postac") == ("Gracz-1234", "Postac", None)
-    assert ch.parse_ref("Gracz#1234/Postac") == ("Gracz-1234", "Postac", None)
-    with pytest.raises(ValueError):
-        ch.parse_ref("Gracz#1234")
-
-
-def test_fetch_finds_league(monkeypatch, tmp_path):
-    monkeypatch.setattr(ch, "_get", fake_get({"v2": "CODE"}))
-    monkeypatch.setattr("soe.prices.ninja.CACHE", tmp_path)
-    c = ch.fetch_character("Gracz#1234", "Przykladowa_Postac")
-    assert c["code"] == "CODE" and c["league"] == "Runes of Aldur" and c["class"] == "Spirit Walker"
-
-
-def test_not_found_and_blocked(monkeypatch, tmp_path):
-    monkeypatch.setattr("soe.prices.ninja.CACHE", tmp_path)
-    monkeypatch.setattr(ch, "_get", fake_get({}))
-    with pytest.raises(ValueError, match="not found"):
-        ch.fetch_character("Nobody#0001", "Nothing")
-    monkeypatch.setattr(ch, "_get", fake_get({}, blocked=True))
-    with pytest.raises(ch.Blocked, match="refusing"):
-        ch.fetch_character("Nobody#0001", "Nothing")
-
-
-def test_session_import_and_resync(monkeypatch, kb_path, spirit_walker_code):
-    calls = []
-
-    def fake_fetch(ref, name=None):
-        calls.append((ref, name))
-        return {"account": "Gracz-1234", "name": "Przykladowa_Postac", "league": "Runes of Aldur",
-                "class": "Spirit Walker", "level": 100, "code": spirit_walker_code, "updated": "x",
-                "source": "poe.ninja"}
-
-    monkeypatch.setattr(ch, "fetch_character", fake_fetch)
-    s = Session(kb_path)
-    r = s.import_character("Gracz#1234", "Przykladowa_Postac")
-    assert r["summary"]["main_skill"] == "Twister" and s.source["account"] == "Gracz-1234"
-    s.resync()
-    assert calls[-1] == ("Gracz-1234", "Przykladowa_Postac")
-    s.load(spirit_walker_code)  # pasting a code forgets the import source
-    assert s.source is None
-    with pytest.raises(RuntimeError):
-        s.resync()
+    root = Path(__file__).resolve().parents[1]
+    bad = []
+    for f in list((root / "soe").rglob("*.py")) + list((root / "scripts").glob("*.py")):
+        text = f.read_text(encoding="utf-8")
+        for needle in ("/api/data/index-state", "/builds/", "/character?", "api/data/"):
+            if "poe.ninja" in text and needle in text:
+                bad.append(f"{f.relative_to(root)}: {needle}")
+    assert not bad, bad

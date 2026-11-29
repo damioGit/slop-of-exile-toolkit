@@ -285,13 +285,7 @@ button.basebtn small { display: block; color: var(--muted); font-size: 12px; }
     <div class="row" style="margin-top:8px">
       <button id="btnLoad" data-pl="Wczytaj">Load</button>
     </div>
-    <h3 data-pl="…albo zaimportuj postać z profilu (poe.ninja)">…or import a character from its profile (poe.ninja)</h3>
-    <div class="row">
-      <input type="text" id="impAcc" placeholder="Account#1234 or a poe.ninja character link" data-pl-ph="Konto#1234 albo link do postaci z poe.ninja" style="flex:2;min-width:200px">
-      <input type="text" id="impName" placeholder="Character name" data-pl-ph="Nazwa postaci" style="flex:1;min-width:140px">
-      <button id="btnImport" data-pl="Importuj">Import</button>
-    </div>
-    <p class="muted small" data-pl="Działa dla publicznych postaci, które poe.ninja już zna (ladder, publiczny profil). Po zmianach w grze użyj „Synchronizuj”.">Works for public characters poe.ninja already knows (ladder, public profile). After changes in game use “Sync”.</p>
+    <p class="muted small" data-pl="Postać z poe.ninja: otwórz ją na poe.ninja w przeglądarce, użyj eksportu do Path of Building i wklej kod wyżej. Aplikacje nie mogą pobierać postaci z poe.ninja (ich zasady API).">A character from poe.ninja: open it on poe.ninja in your browser, use its Path of Building export and paste the code above. Apps may not fetch characters from poe.ninja (their API rules).</p>
   </details>
 
   <section class="panel">
@@ -1384,7 +1378,7 @@ $("#btnLoad").onclick = e => busy(e.target, async () => {
   state.tab = "assistant";
   render();
 });
-$("#btnImport").onclick = e => busy(e.target, async () => {
+if ($("#btnImport")) $("#btnImport").onclick = e => busy(e.target, async () => {
   const ref = $("#impAcc").value.trim(), name = $("#impName").value.trim();
   if (!ref) return toast(T("Enter an account (Name#1234) and a character, or paste a poe.ninja link.", "Podaj konto (Nazwa#1234) i postać albo wklej link z poe.ninja."));
   const r = await api("/api/import", {body: {ref, name}});
