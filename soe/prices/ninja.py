@@ -198,6 +198,7 @@ class Prices:
                 for name, rec in ex.prices(self.league).items():
                     old = idx.get(_norm(name)) or {}
                     idx[_norm(name)] = {**old, "name": name, "divine": rec["divine"], "volume": rec["volume"],
+                                        "low": rec.get("low"), "high": rec.get("high"),
                                         "type": old.get("type") or "Exchange", "source": "GGG exchange"}
                     self.exchange_items += 1
                 self.errors += [f"GGG exchange {e}" for e in ex.errors]
@@ -251,7 +252,15 @@ class Prices:
         return {"league": self.league, "items": len(idx), "divine_in_exalted": self.rates.get("exalted"),
                 "divine_in_chaos": self.rates.get("chaos"), "stale_types": self.stale, "errors": self.errors,
                 "source": "GGG currency exchange + poe.ninja" if getattr(self, "exchange_items", 0) else "poe.ninja",
-                "exchange_items": getattr(self, "exchange_items", 0), "ninja_blocked": self.blocked()}
+                "exchange_items": getattr(self, "exchange_items", 0), "ninja_blocked": self.blocked(),
+                # the in-game offers for a divine, in exalted (the game shows the best one, near the low end)
+                "divine_offers_exalted": self._offer_range()}
+
+    def _offer_range(self):
+        ex = (self._index or {}).get("exalted orb") or {}
+        if ex.get("low") and ex.get("high"):
+            return [round(1 / ex["high"]), round(1 / ex["low"])]
+        return None
 
 
 _default: Prices | None = None

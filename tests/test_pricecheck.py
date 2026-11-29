@@ -47,7 +47,7 @@ def test_rare_from_trade(monkeypatch):
     body = calls[0][1]["query"]
     assert body["type"] == "Sapphire Ring" and body["filters"]["misc_filters"]["filters"]["corrupted"]
     group = body["stats"][0]
-    assert group["type"] == "and" and len(group["filters"]) == 3
+    assert group["type"] == "count" and group["value"]["min"] == 2 and len(group["filters"]) == 3
     mana = next(f for f in group["filters"] if f["id"] == "explicit.stat_mana")
     assert mana["value"]["min"] == 102  # 85% of 120
     assert any(f["id"] == "desecrated.stat_phys" for f in group["filters"])  # desecrated mod uses its own id
@@ -62,3 +62,54 @@ def test_not_an_item():
     import pytest
     with pytest.raises(ValueError):
         pc.check("just some chat text", prices=FakePrices())
+
+
+SPEAR = """Item Class: Spears
+Rarity: Rare
+Dread Edge
+Guardian Spear
+--------
+Spear
+Quality: +20% (augmented)
+Physical Damage: 173-320 (augmented)
+Lightning Damage: 6-178 (augmented)
+Critical Hit Chance: 5.00%
+Attacks per Second: 1.74 (augmented)
+--------
+Requires: Level 75, 50 Str, 127 Dex
+--------
+Item Level: 81
+--------
+18% increased Physical Damage (rune)
+--------
+Grants Skill: Spear Throw
+--------
+114% increased Physical Damage
+Adds 6 to 178 Lightning Damage
+Leeches 7.04% of Physical Damage as Life
+12% increased Attack Speed
+Companions have 13% increased Attack Speed
+Adds 24 to 36 Physical Damage (desecrated)
+23% increased Stun Duration
+"""
+
+
+def test_weapon_uses_dps_filters(monkeypatch):
+    from soe.items.parse import parse
+
+    it = parse(SPEAR)
+    assert it["props"]["type"] == "Spear" and it["props"]["Attacks per Second"] == "1.74"
+    assert not any(m["text"] == "Spear" for m in it["mods"])
+    pdps, edps = pc.weapon_dps(it)
+    assert pdps == round(246.5 * 1.74, 1) and edps == round(92 * 1.74, 1)
+    monkeypatch.setattr(pc.trade, "stat_ids", lambda: {
+        "leeches #% of physical damage as life": {"explicit": "explicit.leech"},
+        "#% increased physical damage": {"explicit": "explicit.phys"},
+        "companions have #% increased attack speed": {"explicit": "explicit.comp"},
+        "#% increased stun duration": {"explicit": "explicit.stun"}})
+    filters, _ = pc.trade_filters(it)
+    assert {f["id"] for f in filters} == {"explicit.leech", "explicit.comp", "explicit.stun"}  # damage mods -> DPS
+    q = pc._query(it, None, filters)["query"]
+    wf = q["filters"]["equipment_filters"]["filters"]
+    assert wf["pdps"]["min"] == int(pdps * pc.ROLL) and wf["edps"]["min"] == int(edps * pc.ROLL)
+    assert q["stats"][0]["type"] == "count" and q["stats"][0]["value"]["min"] == 2

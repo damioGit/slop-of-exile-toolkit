@@ -154,6 +154,13 @@ def parse(text: str) -> dict:
             continue
         # property block: "Key: value" lines (quality, armour, sockets, stack size, gem level...)
         gear = item["rarity"] in ("Normal", "Magic", "Rare", "Unique")
+        rest = blk[1:] if (":" not in first and len(blk) > 1) else blk
+        type_line = rest is not blk and all(":" in ln and not ln.startswith("{") for ln in rest) and \
+            _NOT_MODS.match(rest[0]) and not _SUFFIX.search(first)
+        if type_line:
+            item["props"]["type"] = first  # "Spear": the line above Quality / Physical Damage / ...
+            blk = rest
+            first = blk[0]
         if (all(":" in ln and not ln.startswith("{") for ln in blk) and _NOT_MODS.match(first)) or not gear:
             for ln in blk:
                 if ":" not in ln:

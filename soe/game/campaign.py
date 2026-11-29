@@ -182,8 +182,7 @@ class Tracker:
                 here = [r.step_view(s, s["id"] in done_ids) for s in r.steps if s["zoneId"] == zone]
                 after = [s for s in r.steps[i0:] if s["zoneId"] != zone]
                 nxt = [r.step_view(s, s["id"] in done_ids) for s in after[:ahead]]
-            elif furthest >= 0:  # in a hideout or a zone the route does not know: continue from where you were
-                nxt = [r.step_view(s, s["id"] in done_ids) for s in r.steps[furthest:furthest + ahead]]
+ # hideouts, maps and zones the route does not know: no steps (the last character's progress would be noise)
             run = self.saved.get("run")
             timer = None
             if run:

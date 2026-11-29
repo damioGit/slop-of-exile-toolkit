@@ -1340,7 +1340,7 @@ async function refreshBadge() {
   state.buildId = s.build_id;
   state.overview = null;
   $("#kbInfo").textContent = s.kb && s.kb.pob_version ? `· ${T("game data", "dane gry")}: PoB ${s.kb.pob_version}, ${T("tree", "drzewko")} ${s.kb.tree_version}${s.poe2db && s.poe2db.pages ? `, ${T("mods", "mody")}: poe2db (${s.poe2db.fetched})` : ""}` : T("· no knowledge base: run soe kb build", "· brak bazy wiedzy: uruchom soe kb build");
-  api("/api/prices").then(p => { state.exPerDiv = p.status.divine_in_exalted; $("#kbInfo").textContent += ` · ${T("prices", "ceny")}: ${p.status.league}, 1 div = ${fmt(p.status.divine_in_exalted)} ex`; }).catch(() => {});
+  api("/api/prices").then(p => { state.exPerDiv = p.status.divine_in_exalted; $("#kbInfo").textContent += ` · ${T("prices", "ceny")}: ${p.status.league}, 1 div = ${fmt(p.status.divine_in_exalted)} ex` + (p.status.divine_offers_exalted ? ` (${T("average paid; in-game offers", "średnio zapłacone; oferty w grze")} ${p.status.divine_offers_exalted.join("–")})` : ""); }).catch(() => {});
   $("#loadPanel").open = !s.loaded;
   if (s.loaded) {
     const sk = await api("/api/skills");

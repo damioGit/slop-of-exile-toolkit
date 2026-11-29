@@ -32,7 +32,7 @@ PRICE_W, PRICE_H = 400, 220
 REGEX_W, REGEX_H = 380, 420
 CAMPAIGN_W, CAMPAIGN_H = 340, 260
 NOTES_W, NOTES_H = 560, 620
-WHEEL_W = 310
+WHEEL_W, WHEEL_H = 236, 330
 
 
 # ---- Windows helpers ------------------------------------------------------------------------------------
@@ -54,18 +54,33 @@ def game_in_front() -> bool:
     return any(title == g or title.startswith(g + " ") for g in GAME_TITLES)
 
 
+def dpi_scale() -> float:
+    """Windows display scaling (1.25 at 125%). pywebview makes the process DPI aware, so the cursor and screen
+    size come in physical pixels while pywebview's move/resize take logical ones."""
+    if not user32:
+        return 1.0
+    try:
+        return max(1.0, user32.GetDpiForSystem() / 96)
+    except Exception:
+        return 1.0
+
+
 def cursor_pos() -> tuple[int, int]:
+    """Cursor in logical pixels (what pywebview's move expects)."""
     if not user32:
         return 200, 200
     pt = wintypes.POINT()
     user32.GetCursorPos(ctypes.byref(pt))
-    return pt.x, pt.y
+    sc = dpi_scale()
+    return int(pt.x / sc), int(pt.y / sc)
 
 
 def screen_size() -> tuple[int, int]:
+    """Primary screen in logical pixels."""
     if not user32:
         return 1920, 1080
-    return user32.GetSystemMetrics(0), user32.GetSystemMetrics(1)
+    sc = dpi_scale()
+    return int(user32.GetSystemMetrics(0) / sc), int(user32.GetSystemMetrics(1) / sc)
 
 
 def place_near_cursor(w: int, h: int) -> tuple[int, int]:
@@ -91,9 +106,21 @@ def copy_item(advanced: bool = True, timeout: float = 0.5) -> str | None:
         pyperclip.copy(marker)
     except Exception:
         pass
-    for k in ("shift", "alt"):  # a held modifier from the hotkey would change what the game copies
-        keyboard.release(k)
-    keyboard.send("ctrl+alt+c" if advanced else "ctrl+c")
+    # press only what is missing and release only what we pressed: a stray key-up (e.g. Alt) makes Windows beep
+    # and the game see a lone "C" (character panel, which closes the stash)
+    held = {k: keyboard.is_pressed(k) for k in ("ctrl", "alt", "shift")}
+    if held["shift"]:
+        keyboard.release("shift")  # Shift+Ctrl+C is another copy in game
+    mods = ["ctrl"] + (["alt"] if advanced else [])
+    for k in mods:
+        if not held[k]:
+            keyboard.press(k)
+    time.sleep(0.03)
+    keyboard.press_and_release("c")
+    time.sleep(0.03)
+    for k in reversed(mods):
+        if not held[k]:
+            keyboard.release(k)
     text = None
     end = time.time() + timeout
     while time.time() < end:
@@ -122,6 +149,32 @@ def game_window():
     return None
 
 
+def focus_game(timeout: float = 0.6) -> bool:
+    """Bring the game window to the front (after clicking an overlay). True when the game has the focus."""
+    hwnd = game_window()
+    if not hwnd:
+        return False
+    if game_in_front():
+        return True
+    try:
+        # Windows lets a background process take the foreground only with the current foreground thread's input
+        fg = user32.GetForegroundWindow()
+        me = ctypes.windll.kernel32.GetCurrentThreadId()
+        other = user32.GetWindowThreadProcessId(fg, None)
+        user32.AttachThreadInput(me, other, True)
+        user32.SetForegroundWindow(hwnd)
+        user32.AttachThreadInput(me, other, False)
+    except Exception:
+        user32.SetForegroundWindow(hwnd)
+    end = time.time() + timeout
+    while time.time() < end:
+        if game_in_front():
+            time.sleep(0.05)  # let the game take keyboard input
+            return True
+        time.sleep(0.02)
+    return False
+
+
 def paste_search(text: str) -> None:
     """Put a pattern into the game's search box: Ctrl+F, select all, paste; the clipboard is put back."""
     import keyboard
@@ -133,7 +186,8 @@ def paste_search(text: str) -> None:
         before = ""
     pyperclip.copy(text)
     for k in ("shift", "alt"):
-        keyboard.release(k)
+        if keyboard.is_pressed(k):  # the Shift of Shift+1 would make Ctrl+F something else
+            keyboard.release(k)
     keyboard.send("ctrl+f")
     time.sleep(0.05)
     keyboard.send("ctrl+a")
@@ -150,7 +204,8 @@ def send_chat(command: str) -> None:
     import keyboard
 
     for k in ("ctrl", "shift", "alt"):
-        keyboard.release(k)
+        if keyboard.is_pressed(k):
+            keyboard.release(k)
     keyboard.send("enter")
     time.sleep(0.03)
     keyboard.write(command, delay=0)
@@ -195,17 +250,21 @@ class Api:
         w = self._desk.windows.get(name)
         if w:
             w.hide()
+        self._desk.visible.discard(name)
         if name == "campaign":
             self._desk.campaign_shown = False
         if name == "notes":
             self._desk.notes_shown = False
 
     def fit(self, name: str, height: int):
+        """The page's height changed. pywebview's resize also shows the window (SWP_SHOWWINDOW), so a hidden
+        overlay only remembers the height and gets it when it is shown."""
         w = self._desk.windows.get(name)
         if w and height:
             h = max(80, min(int(height), screen_size()[1] - 40))
             self._desk.heights[name] = h
-            w.resize(self._desk.widths.get(name, PRICE_W), h)
+            if self._desk.is_shown(name):
+                w.resize(self._desk.widths.get(name, PRICE_W), h)
 
     def open_hub(self):
         self._desk.show_hub()
@@ -213,10 +272,6 @@ class Api:
     def apply_regex(self, slot: int):
         """From the pattern overlay: back to the game, then the pattern into its search box."""
         self.hide("regex")
-        hwnd = game_window()
-        if hwnd:
-            user32.SetForegroundWindow(hwnd)
-            time.sleep(0.08)
         self._desk.regex(int(slot), force=True)
 
     def reload_settings(self):
@@ -239,10 +294,8 @@ class Api:
         if act == "overlay":
             self._desk.show_overlay(str(arg))
             return
-        hwnd = game_window()
-        if hwnd:
-            user32.SetForegroundWindow(hwnd)
-            time.sleep(0.08)
+        if not focus_game():
+            return  # never type into another window
         if act == "chat" and arg:
             send_chat(str(arg))
         elif act == "regex":
@@ -262,8 +315,9 @@ class Desktop:
         self.url = ""
         self.windows: dict = {}
         self.heights: dict[str, int] = {}
-        self.widths: dict[str, int] = {"price": PRICE_W, "regex": REGEX_W, "campaign": CAMPAIGN_W}
+        self.widths: dict[str, int] = {"price": PRICE_W, "regex": REGEX_W, "campaign": CAMPAIGN_W, "wheel": WHEEL_W}
         self.campaign_shown = False
+        self.visible: set[str] = set()  # transient overlays on screen (price, patterns, wheel)
         self.api = Api(self)
         self._busy = threading.Lock()
 
@@ -279,14 +333,15 @@ class Desktop:
         if not self._busy.acquire(blocking=False):
             return
         try:
-            text = copy_item(self.cfg.get("advanced_copy", True))
+            text = copy_item(self.cfg.get("advanced_copy", False))
             if not text or "Rarity:" not in text:
                 return
             w = self.windows["price"]
             x, y = place_near_cursor(PRICE_W, self.heights.get("price", PRICE_H))
             w.move(x, y)
-            w.show()
             w.evaluate_js(f"window.check({json.dumps(text)})")
+            self.show_transient("price")
+            threading.Thread(target=self._hide_when_away, args=("price", cursor_pos()), daemon=True).start()
         finally:
             self._busy.release()
 
@@ -301,8 +356,48 @@ class Desktop:
         from soe.regex.slots import regex_for
 
         text = regex_for(slot)
-        if text:
-            paste_search(text)
+        if not text:
+            return
+        if force and not focus_game():
+            return  # from an overlay click: only when the game really has the focus again
+        paste_search(text)
+
+    def is_shown(self, name: str) -> bool:
+        return name in self.visible or (name == "campaign" and self.campaign_shown) or \
+            (name == "notes" and getattr(self, "notes_shown", False)) or name == "hub"
+
+    def _show(self, name: str):
+        """Show a window with the height its page asked for while it was hidden."""
+        w = self.windows[name]
+        if name in self.heights:
+            w.resize(self.widths.get(name, PRICE_W), self.heights[name])
+        w.show()
+
+    def show_transient(self, name: str):
+        """Show an overlay over the game and hand the focus straight back, so the game keeps every key."""
+        in_game = game_in_front()
+        self.visible.add(name)
+        self._show(name)
+        if in_game:
+            focus_game()
+
+    def hide_transient(self):
+        for name in list(self.visible):
+            if name in ("price", "regex", "wheel"):
+                self.windows[name].hide()
+                self.visible.discard(name)
+
+    def _hide_when_away(self, name: str, origin: tuple[int, int], radius: int = 320, seconds: float = 30):
+        """The price overlay goes away when the cursor moves far from the item (or after a while)."""
+        end = time.time() + seconds
+        while time.time() < end and name in self.visible:
+            x, y = cursor_pos()
+            if abs(x - origin[0]) + abs(y - origin[1]) > radius:
+                break
+            time.sleep(0.12)
+        if name in self.visible:
+            self.windows[name].hide()
+            self.visible.discard(name)
 
     def toggle_regex_overlay(self):
         if self.cfg.get("only_in_game") and not game_in_front():
@@ -310,8 +405,8 @@ class Desktop:
         w = self.windows["regex"]
         x, y = place_near_cursor(REGEX_W, self.heights.get("regex", REGEX_H))
         w.move(x, y)
-        w.show()
         w.evaluate_js("window.reloadSlots && window.reloadSlots()")
+        self.show_transient("regex")
 
     def show_overlay(self, name: str):
         if name == "campaign":
@@ -321,31 +416,33 @@ class Desktop:
         if name == "regex":
             self.toggle_regex_overlay()
             return
-        w = self.windows.get(name)
-        if w:
-            w.show()
+        if name == "notes":
+            if not getattr(self, "notes_shown", False):
+                self.toggle_notes()
+            return
+        if name in self.windows:
+            self._show(name)
 
     def toggle_notes(self):
-        w = self.windows["notes"]
         self.notes_shown = not getattr(self, "notes_shown", False)
-        w.show() if self.notes_shown else w.hide()
+        self._show("notes") if self.notes_shown else self.windows["notes"].hide()
 
     def open_wheel(self):
         if self.cfg.get("only_in_game") and not game_in_front():
             return
         w = self.windows["wheel"]
         x, y = cursor_pos()
-        w.move(max(0, x - WHEEL_W // 2), max(0, y - WHEEL_W // 2))
-        w.show()
+        w.move(max(0, x - WHEEL_W // 2), max(0, y - 24))
         w.evaluate_js("window.reloadWheel && window.reloadWheel()")
+        self.show_transient("wheel")
 
     def toggle_campaign(self):
-        w = self.windows["campaign"]
         if self.campaign_shown:
-            w.hide()
+            self.windows["campaign"].hide()
+            self.campaign_shown = False
         else:
-            w.show()
-        self.campaign_shown = not self.campaign_shown
+            self.campaign_shown = True
+            self._show("campaign")
 
     def refresh_filter(self):
         """Every hour: new poe.ninja prices into the price tiers of the toolkit's filter copy."""
@@ -366,6 +463,8 @@ class Desktop:
             keyboard.unhook_all_hotkeys()
         except AttributeError:
             pass  # keyboard 0.13: fails when no hotkey was added yet (nothing to remove)
+        # Esc also closes the toolkit's small overlays (the game gets the Esc too, as always)
+        keyboard.add_hotkey("esc", self.hide_transient, suppress=False)
         hk = self.cfg["hotkeys"]
         if hk.get("price"):
             keyboard.add_hotkey(hk["price"], lambda: threading.Thread(target=self.price_check, daemon=True).start())
@@ -408,8 +507,8 @@ class Desktop:
             x=max(0, sw - NOTES_W - 24), y=120, frameless=True, on_top=True, hidden=True, easy_drag=False,
             js_api=self.api, background_color="#100c09")
         self.windows["wheel"] = webview.create_window(
-            t("Actions", "Akcje"), self.url + "/overlay/wheel", width=WHEEL_W, height=WHEEL_W, frameless=True,
-            on_top=True, hidden=True, easy_drag=False, js_api=self.api, transparent=True)
+            t("Actions", "Akcje"), self.url + "/overlay/wheel", width=WHEEL_W, height=WHEEL_H, frameless=True,
+            on_top=True, hidden=True, easy_drag=False, js_api=self.api, focus=False, background_color="#100c09")
         self.windows["hub"].events.closed += lambda: os._exit(0)
 
         def after_start():

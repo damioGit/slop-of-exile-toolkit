@@ -32,6 +32,7 @@ DIVINE = "Metadata/Items/Currency/CurrencyModValues"
 EXALTED = "Metadata/Items/Currency/CurrencyAddModToRare"
 CHAOS = "Metadata/Items/Currency/CurrencyRerollRare"
 HOURS = 24
+RECENT = 6
 MAX_STEPS = 30  # hours fetched in one refresh at most (catching up after the app was off)
 
 
@@ -102,9 +103,13 @@ class Exchange:
 
     # ---- prices -------------------------------------------------------------------------------------------
     def rates(self, league: str, hours: int = HOURS) -> dict[str, dict]:
-        """metadata -> {"divine", "volume"} for the league over the last `hours` hours."""
+        """metadata -> {"divine", "volume", "low", "high"} for the league over the last `hours` hours.
+
+        The price is what was really paid: all of one side's volume over all of the other's (for the Divine and
+        Exalted Orb about 541 exalted per divine when the in-game offers ranged 500-618). low/high are the range
+        of the hour ratios (the in-game exchange shows the best current offer, near one end of it)."""
         now = int(time.time()) // 3600 * 3600
-        pair_rates: dict[tuple, list] = defaultdict(list)  # (item, quote) -> [(price of item in quote, volume)]
+        acc: dict[tuple, dict] = defaultdict(lambda: {"va": 0, "vb": 0, "mids": [], "lo": None, "hi": None})
         for p in sorted(self.dir.glob("[0-9]*.json")) if self.dir.exists() else []:
             if int(p.stem) < now - hours * 3600:
                 continue
@@ -114,46 +119,52 @@ class Exchange:
                 a, b = m["market_pair"]
                 lo, hi, vol = m.get("lowest_ratio", {}), m.get("highest_ratio", {}), m.get("volume_traded", {})
                 try:
-                    # a ratio {a: x, b: y} means x of a trade for y of b: one a is worth y/x of b
-                    mid_a_in_b = ((lo[b] / lo[a]) + (hi[b] / hi[a])) / 2
+                    # a ratio {a: x, b: y}: x of a trade for y of b, so one a is worth y/x of b
+                    r1, r2 = lo[b] / lo[a], hi[b] / hi[a]
                 except (KeyError, ZeroDivisionError, TypeError):
                     continue
-                # volume of each side in its own units (how many of that item changed hands)
-                pair_rates[(a, b)].append((mid_a_in_b, vol.get(a) or 0))
-                pair_rates[(b, a)].append((1 / mid_a_in_b, vol.get(b) or 0))
+                va, vb = vol.get(a) or 0, vol.get(b) or 0
+                for x, y, vx, vy, rr in ((a, b, va, vb, (r1, r2)), (b, a, vb, va, (1 / r1, 1 / r2))):
+                    c = acc[(x, y)]
+                    c["va"] += vx
+                    c["vb"] += vy
+                    c["mids"].append(sum(rr) / 2)
+                    c["lo"] = min([c["lo"], *rr]) if c["lo"] is not None else min(rr)
+                    c["hi"] = max([c["hi"], *rr]) if c["hi"] is not None else max(rr)
 
-        def avg(pairs):
-            tot = sum(v for _, v in pairs) or len(pairs)
-            return sum(r * (v or 1) for r, v in pairs) / tot, sum(v for _, v in pairs)
+        def price(key):
+            c = acc[key]
+            p_ = c["vb"] / c["va"] if c["va"] and c["vb"] else sum(c["mids"]) / len(c["mids"])
+            return p_, c["va"], c["lo"], c["hi"]
 
-        out: dict[str, dict] = {DIVINE: {"divine": 1.0, "volume": None}}
-        via = {}
-        for q in (EXALTED, CHAOS):
-            if pair_rates.get((q, DIVINE)):
-                via[q] = avg(pair_rates[(q, DIVINE)])[0]
-        items = {a for a, _ in pair_rates}
-        for it in items:
+        out: dict[str, dict] = {DIVINE: {"divine": 1.0, "volume": None, "low": None, "high": None}}
+        via = {q: price((q, DIVINE))[0] for q in (EXALTED, CHAOS) if (q, DIVINE) in acc}
+        for it in {a for a, _ in acc}:
             if it == DIVINE:
                 continue
-            if pair_rates.get((it, DIVINE)):
-                price, vol = avg(pair_rates[(it, DIVINE)])
+            if (it, DIVINE) in acc:
+                pr, vol, lo_, hi_ = price((it, DIVINE))
             else:
                 for q, q_div in via.items():
-                    if pair_rates.get((it, q)):
-                        price, vol = avg(pair_rates[(it, q)])
-                        price *= q_div
+                    if (it, q) in acc:
+                        pr, vol, lo_, hi_ = price((it, q))
+                        pr, lo_, hi_ = pr * q_div, lo_ * q_div, hi_ * q_div
                         break
                 else:
                     continue
-            out[it] = {"divine": price, "volume": vol}
+            out[it] = {"divine": pr, "volume": vol, "low": lo_, "high": hi_}
         return out
 
     def prices(self, league: str) -> dict[str, dict]:
         """item name -> {"name", "divine", "volume", "source"} for the league (exchange-traded items only)."""
         names = self.names()
         out = {}
-        for meta, rec in self.rates(league).items():
+        # the last 6 hours, so prices follow the market like the in-game exchange; items that did not trade
+        # in that time fall back to the whole day
+        rates = {**self.rates(league, HOURS), **self.rates(league, RECENT)}
+        for meta, rec in rates.items():
             name = names.get(meta)
             if name:
-                out[name] = {"name": name, "divine": rec["divine"], "volume": rec["volume"], "source": "GGG exchange"}
+                out[name] = {"name": name, "divine": rec["divine"], "volume": rec["volume"], "low": rec["low"],
+                             "high": rec["high"], "source": "GGG exchange"}
         return out

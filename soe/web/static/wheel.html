@@ -3,37 +3,39 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Wheel</title>
+<title>Quick actions</title>
 <style>
-:root { --gold: #c8aa6e; --gold-2: #e7cf95; --text: #e3d9c6; --muted: #9d907b; color-scheme: dark; }
-* { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; font: 13px/1.2 "Segoe UI", system-ui, sans-serif; color: var(--text); user-select: none; }
-.wheel { position: relative; width: 300px; height: 300px; margin: 0 auto; border-radius: 50%;
-  background: radial-gradient(circle, rgba(20,15,11,.97) 0 34%, rgba(20,15,11,.92) 35% 100%); border: 1px solid #5a4630; }
-.center { position: absolute; left: 50%; top: 50%; width: 92px; height: 92px; margin: -46px; border-radius: 50%;
-  display: grid; place-items: center; text-align: center; color: var(--muted); font-size: 11px; padding: 8px; }
-.it { --ico: 24px; gap: 2px; align-content: center; }
-.it { position: absolute; width: 88px; height: 60px; margin: -30px -44px; border-radius: 8px; background: #241b14;
-  border: 1px solid #3a2f22; display: grid; place-items: center; text-align: center; cursor: pointer; padding: 3px; }
-.it:hover, .it.hot { border-color: var(--gold); color: var(--gold-2); background: #2f2419; }
-.it small { display: block; color: var(--muted); font-size: 10px; }
+html, body { margin: 0; overflow: hidden; user-select: none; }
+.box { display: flex; flex-direction: column; }
+.bar { display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 10px; }
+.bar .title { flex: 1; }
+.bar button { background: none; border: 0; color: var(--muted); cursor: pointer; font-size: 13px; padding: 2px 5px; border-radius: 3px; }
+.bar button:hover { color: var(--gold-2); }
+.list { padding: 4px; display: grid; gap: 2px; }
+.it { display: flex; align-items: center; gap: 10px; padding: 5px 8px; border-radius: 3px; cursor: pointer;
+  border: 1px solid transparent; color: var(--text); font-size: 14px; --ico: 30px; }
+.it:hover { background: rgba(201, 164, 94, .10); border-color: #5a4630; color: var(--gold-2); }
+.it .what { font-size: 11px; color: var(--muted); display: block; }
 </style>
 <link rel="stylesheet" href="/static/soe.css">
 </head>
 <body>
-<div class="wheel" id="w"><div class="center" id="c"></div></div>
+<div class="box" id="box">
+  <div class="bar pywebview-drag-region"><span class="title" id="title">Quick actions</span><button id="x">✕</button></div>
+  <div class="list" id="list"></div>
+</div>
 <script>
 let LANG = "en";
 try { LANG = localStorage.getItem("soe-lang") || ((navigator.language || "").toLowerCase().startsWith("pl") ? "pl" : "en"); } catch (e) {}
 function T(en, pl) { return LANG === "pl" ? pl : en; }
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
 const desk = () => (window.pywebview && window.pywebview.api) || null;
-let items = [];
 // the default actions' names in Polish (labels the player typed are shown as they are)
 const PL = {"Hideout": "Kryjówka", "Pattern 1": "Wzorzec 1", "Pattern 2": "Wzorzec 2", "Campaign": "Kampania", "Notes": "Notatki",
             "Invite last": "Zaproś ostatniego", "Patterns": "Wzorce", "Log out": "Wyloguj"};
 const label = l => LANG === "pl" && PL[l] ? PL[l] : l;
-let ICONS = {};
+let items = [], ICONS = {};
+
 function iconFor(it) {
   if (it.icon) return it.icon;
   if (it.action === "overlay") return ICONS[it.arg];
@@ -41,21 +43,20 @@ function iconFor(it) {
   const a = String(it.arg || "");
   return a.startsWith("/hideout") ? ICONS.hideout : a.startsWith("/invite") ? ICONS.invite : a.startsWith("/exit") ? ICONS.logout : ICONS.notes;
 }
-
+function what(it) {
+  if (it.action === "chat") return it.arg;
+  if (it.action === "regex") return T("pattern slot ", "slot wzorca ") + it.arg + T(" into the search box", " do wyszukiwarki");
+  return T("show", "pokaż");
+}
 function render() {
-  const w = document.getElementById("w");
-  w.querySelectorAll(".it").forEach(x => x.remove());
-  const n = items.length || 1;
-  items.forEach((it, i) => {
-    const a = -Math.PI / 2 + i * 2 * Math.PI / n;
-    const el = document.createElement("div");
-    el.className = "it"; el.dataset.i = i;
-    el.style.left = (150 + Math.cos(a) * 108) + "px"; el.style.top = (150 + Math.sin(a) * 108) + "px";
+  document.getElementById("title").textContent = T("Quick actions", "Szybkie akcje");
+  document.getElementById("list").innerHTML = items.map((it, i) => {
     const ic = iconFor(it);
-    el.innerHTML = `${ic ? `<span class="ico"><img src="/api/icon?name=${encodeURIComponent(ic)}" alt=""></span>` : ""}<span>${esc(label(it.label))}</span>${it.hint ? `<small>${esc(it.hint)}</small>` : ""}`;
-    w.appendChild(el);
-  });
-  document.getElementById("c").textContent = T("Click an action · Esc closes", "Kliknij akcję · Esc zamyka");
+    return `<div class="it" data-i="${i}">${ic ? `<span class="ico"><img src="/api/icon?name=${encodeURIComponent(ic)}" alt=""></span>` : ""}
+      <span>${esc(label(it.label))}<span class="what">${esc(what(it))}</span></span></div>`;
+  }).join("");
+  const d = desk();
+  if (d && d.fit) requestAnimationFrame(() => d.fit("wheel", Math.ceil(document.getElementById("box").getBoundingClientRect().height) + 2));
 }
 async function load() {
   try { ICONS = (await (await fetch("/api/ui_icons")).json()).tabs; } catch (e) {}
@@ -64,16 +65,11 @@ async function load() {
   render();
 }
 document.addEventListener("click", e => {
-  const it = e.target.closest(".it");
+  const it = e.target.closest("[data-i]");
   const d = desk();
   if (it && d) d.wheel(Number(it.dataset.i));
 });
-document.addEventListener("keydown", e => {
-  const d = desk();
-  if (e.key === "Escape" && d) d.hide("wheel");
-  const k = Number(e.key);
-  if (k >= 1 && k <= items.length && d) d.wheel(k - 1);
-});
+document.getElementById("x").onclick = () => { const d = desk(); if (d) d.hide("wheel"); };
 window.reloadWheel = load;
 load();
 </script>

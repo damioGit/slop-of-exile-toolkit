@@ -10,7 +10,7 @@ SETTINGS = Path(os.environ.get("SOE_DESKTOP_SETTINGS") or ROOT / "data" / "user"
 DEFAULTS = {
     "port": 8770,
     "hotkeys": {"price": "ctrl+d"},  # same as Exiled Exchange 2: turn one of them off
-    "advanced_copy": True,  # Ctrl+Alt+C: mod tiers and roll ranges
+    "advanced_copy": False,  # Ctrl+Alt+C (mod tiers, roll ranges); off by default: plain Ctrl+C is the safest in game
     "chat": {"f5": "/hideout"},
     "regex": {"shift+1": 1, "shift+2": 2, "shift+3": 3, "shift+4": 4},  # key -> saved pattern slot
     "regex_overlay": "shift+space",

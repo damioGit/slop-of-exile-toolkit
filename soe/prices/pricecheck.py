@@ -74,14 +74,41 @@ def _scaled_min(mod: dict) -> float | None:
     return int(v * ROLL) if v >= 4 else v
 
 
+# mods a weapon's DPS already includes: searched through the pDPS / eDPS filters instead
+_DPS_MOD = re.compile(r"^(\d+% increased physical damage|adds \d+ to \d+ \w+ damage|\d+% increased attack speed|"
+                      r"\+?\d+% to quality)$", re.I)  # whole lines: "Companions have ... Attack Speed" stays a mod
+
+
+def _range_avg(v: str) -> float:
+    nums = [float(x) for x in re.findall(r"\d+(?:\.\d+)?", v or "")]
+    return (nums[0] + nums[1]) / 2 if len(nums) >= 2 else (nums[0] if nums else 0.0)
+
+
+def weapon_dps(item: dict) -> tuple[float, float]:
+    """(physical DPS, elemental DPS) from the copied weapon's properties; (0, 0) for other items."""
+    props = item.get("props") or {}
+    aps = _range_avg(props.get("Attacks per Second", ""))
+    if not aps:
+        return 0.0, 0.0
+    phys = _range_avg(props.get("Physical Damage", ""))
+    ele = sum(_range_avg(props.get(k, "")) for k in ("Fire Damage", "Cold Damage", "Lightning Damage", "Elemental Damage"))
+    return round(phys * aps, 1), round(ele * aps, 1)
+
+
 def trade_filters(item: dict) -> tuple[list[dict], list[str]]:
-    """Trade stat filters for the explicit mods (and desecrated/fractured), with the mods trade does not know."""
+    """Trade stat filters for the explicit mods (and desecrated/fractured), with the mods trade does not know.
+    On weapons the damage mods are left to the DPS filters; local stats use their "(Local)" trade ids."""
     ids = trade.stat_ids()
     filters, unknown = [], []
+    pdps, edps = weapon_dps(item)
+    local = bool(item.get("props", {}).get("type")) or pdps or edps  # weapon / armour: local stats
     for m in item["mods"]:
         if m["source"] in ("implicit", "rune", "enchant"):
             continue
-        sid_map = ids.get(trade._norm(m["text"]))
+        if (pdps or edps) and _DPS_MOD.search(m["text"]):
+            continue
+        key = trade._norm(m["text"])
+        sid_map = (ids.get(key + " (local)") if local else None) or ids.get(key)
         if not sid_map:
             unknown.append(m["text"])
             continue
@@ -105,7 +132,7 @@ def _category(item_class: str) -> str | None:
     return None
 
 
-def _query(item: dict, kb, filters: list[dict]) -> dict:
+def _query(item: dict, kb, filters: list[dict], loose: float = 1.0) -> dict:
     q: dict = {"status": {"option": "securable"}, "filters": {}}
     if item["rarity"] == "Unique":
         q["name"] = item["name"]
@@ -120,15 +147,27 @@ def _query(item: dict, kb, filters: list[dict]) -> dict:
             if cat:
                 q["filters"]["type_filters"] = {"filters": {"category": {"option": cat}}}
         q["filters"].setdefault("type_filters", {"filters": {}})["filters"]["rarity"] = {"option": "nonunique"}
+    pdps, edps = weapon_dps(item)
+    if pdps or edps:
+        wf = {}
+        if pdps >= 20:
+            wf["pdps"] = {"min": int(pdps * ROLL * loose)}
+        if edps >= 20:
+            wf["edps"] = {"min": int(edps * ROLL * loose)}
+        if wf:
+            q["filters"]["equipment_filters"] = {"filters": wf}
     if filters:
         n = len(filters)
-        # up to 3 mods must all match; with more, allow one missing so similar items show up
-        group = {"type": "and", "filters": filters} if n <= 3 else \
-            {"type": "count", "value": {"min": n - 1}, "filters": filters}
+        # 1-2 mods must match; with more, about 60% of them (similar items, not this exact one)
+        need = n if n <= 2 else max(2, -(-n * 6 // 10))
+        if loose < 1:
+            need = max(1, need - 1)
+        group = {"type": "and", "filters": filters} if need >= n else \
+            {"type": "count", "value": {"min": need}, "filters": filters}
         q["stats"] = [group]
     if item["rarity"] != "Unique" and not filters and item.get("ilvl"):
         # a white/magic base without useful mods: price by item level (crafting bases)
-        q["filters"]["misc_filters"] = {"filters": {"ilvl": {"min": item["ilvl"]}}}
+        q["filters"].setdefault("type_filters", {"filters": {}})["filters"]["ilvl"] = {"min": item["ilvl"]}
     if item.get("corrupted"):
         q["filters"].setdefault("misc_filters", {"filters": {}})["filters"]["corrupted"] = {"option": "true"}
     return {"query": q, "sort": {"price": "asc"}}
@@ -136,13 +175,18 @@ def _query(item: dict, kb, filters: list[dict]) -> dict:
 
 def _trade(item: dict, kb, prices, limit: int = 10) -> dict:
     filters, unknown = trade_filters(item)
-    body = _query(item, kb, filters)
     league = prices.league
-    res = trade._req(f"{trade.API}/search/poe2/{urllib.parse.quote(league)}", body)
+    loose = 1.0
+    for loose in (1.0, 0.8):  # nothing listed: once more with lower minimums and one mod less
+        f2 = [{**f, "value": {"min": round(f["value"]["min"] * loose, 1)}} if f.get("value") else f for f in filters]
+        res = trade._req(f"{trade.API}/search/poe2/{urllib.parse.quote(league)}", _query(item, kb, f2, loose))
+        if res.get("result") or not (filters or weapon_dps(item) != (0, 0)):
+            break
     ids, qid = res.get("result", []), res.get("id")
     link = f"{trade.SITE}/{urllib.parse.quote(league)}/{qid}" if qid else None
     out = {"source": "trade", "league": league, "found": res.get("total", len(ids)), "link": link,
-           "searched": len(filters), "unknown_mods": unknown, "listings": []}
+           "searched": len(filters), "unknown_mods": unknown, "listings": [], "loosened": loose < 1,
+           "dps": dict(zip(("pdps", "edps"), weapon_dps(item))) if weapon_dps(item) != (0, 0) else None}
     if not ids:
         return out
     fetched = trade._req(f"{trade.API}/fetch/{','.join(ids[:limit])}?query={qid}&realm=poe2")

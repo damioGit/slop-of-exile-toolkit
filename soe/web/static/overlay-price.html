@@ -123,7 +123,9 @@ function renderPrice(p) {
     const n = p.found || 0;
     h += `${T("trade", "trade")} · ${esc(p.league)} · ${n} ${T(n === 1 ? "listing" : "listings", "ofert")}`;
     if (p.min_text && p.max_text && p.min_text !== p.max_text) h += ` · ${T("cheapest", "najtańsze")} ${esc(p.min_text)} – ${esc(p.max_text)}`;
+    if (p.dps) h += ` · pDPS ${Math.round(p.dps.pdps)} · eDPS ${Math.round(p.dps.edps)}`;
     if (p.searched != null) h += ` · ${T("searched by", "szukane po")} ${p.searched} ${T("mods", "modach")}`;
+    if (p.loosened) h += ` · ${T("looser search (nothing listed at 85%)", "luźniejsze wyszukiwanie (nic przy 85%)")}`;
     if (p.link) h += ` · <a href="#" data-link="${esc(p.link)}">${T("open on trade", "otwórz na trade")}</a>`;
   }
   h += `</div>`;
