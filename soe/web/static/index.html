@@ -330,6 +330,7 @@ button.basebtn small { display: block; color: var(--muted); font-size: 12px; }
     <button data-tab="checkup" data-pl="Problemy">Problems</button>
     <button data-tab="overview" data-pl="Przegląd">Overview</button>
     <button data-tab="tree" data-pl="Drzewko">Tree</button>
+    <button data-tab="instill">Instill</button>
     <button data-tab="plan">Plan</button>
     <button data-tab="combo" data-pl="Synergie">Synergies</button>
     <button data-tab="search" data-pl="Szukaj">Search</button>
@@ -1292,6 +1293,10 @@ views.filter = async el => {
 
 views.upgrade = async el => {
   el.innerHTML = `<iframe src="/overlay/upgrade" title="Quick Upgrade" style="width:100%;height:calc(100vh - 170px);min-height:620px;border:0;border-radius:6px;background:var(--bg)"></iframe>`;
+};
+
+views.instill = async el => {
+  el.innerHTML = `<iframe src="/overlay/instill" title="Instilling" style="width:100%;height:calc(100vh - 170px);min-height:620px;border:0;border-radius:6px;background:var(--bg)"></iframe>`;
 };
 
 views.hotkeys = async el => {

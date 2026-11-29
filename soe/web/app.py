@@ -604,7 +604,7 @@ def _already_running(url: str) -> bool:
 # ---- overlays (the desktop app shows these pages in always-on-top windows) ----------------------------
 OVERLAYS = {"price": "overlay-price.html", "regex": "regex.html", "campaign": "overlay-campaign.html",
             "settings": "settings.html", "sim": "simulator.html", "economy": "economy.html",
-            "filter": "lootfilter.html", "upgrade": "quickupgrade.html"}
+            "filter": "lootfilter.html", "upgrade": "quickupgrade.html", "instill": "instill.html"}
 
 
 @app.get("/overlay/{name}")
@@ -914,6 +914,27 @@ def quick_upgrade_slots():
         if it:
             out.append({"slot": s_, "item": it.get("name") or it.get("base")})
     return {"slots": out, "loaded": True}
+
+
+@app.get("/api/instill/rank")
+def instill_rank(damage: float = 1, survive: float = 1, max_divine: float | None = None, limit: int = 30):
+    from soe.items import instill
+    from soe.prices import default_prices
+    if not session.base:
+        return JSONResponse({"error": t("Load your build first.", "Najpierw wczytaj build.")}, status_code=400)
+    return locked(instill.rank, session, _goals(damage, survive), limit, default_prices(), max_divine)
+
+
+@app.get("/api/instill/lookup")
+def instill_lookup(emotions: str):
+    """Notables three emotions give, e.g. emotions=Paranoia,Greed,Isolation."""
+    from soe.items import instill
+    from soe.prices import default_prices
+    tv = session.kb.meta().get("tree_version") or "0_5"
+    em = [e.strip() for e in emotions.split(",") if e.strip()]
+    rows = instill.lookup(tv, em)
+    p = default_prices()
+    return {"emotions": instill.ORDER, "items": [{**r, "cost": instill.cost(p, r["recipe"])} for r in rows]}
 
 
 def main(host: str = "127.0.0.1", port: int = 8770, open_browser: bool = False):

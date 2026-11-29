@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Instilling</title>
+<style>
+:root {
+  --bg: #0d0b09; --panel: #18130f; --panel-2: #211a14; --panel-3: #2a2119; --line: #3a2f22; --line-2: #5a4630;
+  --text: #e3d9c6; --muted: #9d907b; --gold: #c8aa6e; --gold-2: #e7cf95; --on-gold: #1a130b;
+  --good: #6cc28a; --bad: #e0675d; --warn: #e2b14a;
+  --sans: "Segoe UI", system-ui, sans-serif; --mono: ui-monospace, "Cascadia Code", Consolas, monospace;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 var(--sans); }
+.wrap { max-width: 1100px; margin: 0 auto; padding: 16px max(16px, env(safe-area-inset-right, 0px)) 32px max(16px, env(safe-area-inset-left, 0px)); }
+h1 { font-size: 20px; margin: 0 0 2px; color: var(--gold-2); font-weight: 600; }
+.sub { color: var(--muted); margin: 0 0 12px; max-width: 85ch; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 12px; margin-bottom: 12px; min-width: 0; }
+.card h3 { margin: 0 0 8px; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+select, input[type=number] { background: var(--panel-3); color: var(--text); border: 1px solid var(--line); border-radius: 4px; padding: 6px 8px; font: inherit; }
+input[type=number] { width: 90px; }
+.btn { background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: 4px; padding: 6px 12px; cursor: pointer; font: inherit; }
+.btn.primary { background: var(--gold); color: var(--on-gold); border-color: var(--gold); }
+.muted { color: var(--muted); font-size: 12px; }
+.err { color: var(--bad); } .up { color: var(--good); } .warn { color: var(--warn); }
+.tbl { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+th { text-align: left; color: var(--muted); font-weight: 600; font-size: 11px; padding: 4px 6px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+td { padding: 4px 6px; border-bottom: 1px solid rgba(255,255,255,.03); vertical-align: top; }
+td.n { text-align: right; font-family: var(--mono); font-size: 12px; white-space: nowrap; }
+.em { display: inline-block; font-size: 11px; padding: 0 7px; border-radius: 9px; border: 1px solid var(--line-2); margin: 1px 2px 1px 0; }
+.stats { font-size: 12px; color: #a9a9ff; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1 data-pl="Instilling">Instilling</h1>
+  <p class="sub" data-pl="Trzy Liquid Emotions na amulecie dają jeden notable z drzewka, bez ścieżki. Lista to każdy możliwy notable policzony w PoB w Twoim buildzie, z ceną emocji z poe.ninja.">Three Liquid Emotions on an amulet give one notable from the tree, without a path. The list is every possible notable measured in PoB in your build, with the emotions priced from poe.ninja.</p>
+  <div class="card">
+    <h3 data-pl="Co najlepiej wpiąć w amulet">Best to instil</h3>
+    <div class="row">
+      <label class="muted"><span data-pl="Ważniejsze">Weigh</span> <select id="goal">
+        <option value="1,1" data-pl="obrażenia i przeżywalność">damage and survival</option>
+        <option value="2,1" data-pl="obrażenia">damage</option>
+        <option value="1,2" data-pl="przeżywalność">survival</option></select></label>
+      <label class="muted"><span data-pl="Maks. koszt">Max cost</span> <input type="number" id="max" min="0" step="0.5" placeholder="div"></label>
+      <button class="btn primary" id="go" data-pl="Policz (~5 s)">Calculate (~5 s)</button>
+    </div>
+    <div id="rank" style="margin-top:10px"></div>
+  </div>
+  <div class="card">
+    <h3 data-pl="Mam te emocje: co dadzą?">I have these emotions: what do they give?</h3>
+    <div class="row"><select class="e"></select><select class="e"></select><select class="e"></select>
+      <button class="btn" id="look" data-pl="Sprawdź">Check</button></div>
+    <div id="look_out" style="margin-top:10px"></div>
+  </div>
+</div>
+<script>
+let LANG = "en";
+try { LANG = localStorage.getItem("soe-lang") || ((navigator.language || "").toLowerCase().startsWith("pl") ? "pl" : "en"); } catch (e) {}
+function T(en, pl) { return LANG === "pl" ? pl : en; }
+if (LANG === "pl") document.querySelectorAll("[data-pl]").forEach(el => { el.textContent = el.dataset.pl; });
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+const EMO = ["Ire", "Guilt", "Greed", "Paranoia", "Envy", "Disgust", "Despair", "Fear", "Suffering", "Isolation", "Contempt", "Ferocity", "Melancholy"];
+const pct = v => v == null ? "–" : `<span class="${v > 0.05 ? "up" : ""}">${v > 0 ? "+" : ""}${v.toFixed(1)}%</span>`;
+
+async function api(path) {
+  const r = await fetch(path, {headers: {"X-SOE-Lang": LANG}});
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.error || r.status);
+  return j;
+}
+function costText(c) {
+  if (c.divine != null) return `${c.divine} div`;
+  if (!c.known_divine) return `<span class="warn" title="${esc(c.unpriced.join(", "))}">${T("not on poe.ninja", "brak na poe.ninja")}</span>`;
+  return `≥ ${c.known_divine} div <span class="warn" title="${esc(c.unpriced.join(", "))}">+ ${c.unpriced.length} ${T("unpriced", "bez ceny")}</span>`;
+}
+const recipe = r => r.recipe.map(e => `<span class="em">${esc(e)}</span>`).join("");
+
+$("go").onclick = async () => {
+  const [damage, survive] = $("goal").value.split(",");
+  const mx = $("max").value;
+  $("rank").innerHTML = `<span class="muted">${T("Measuring every notable in PoB…", "Liczę każdy notable w PoB…")}</span>`;
+  try {
+    const r = await api(`/api/instill/rank?damage=${damage}&survive=${survive}${mx ? "&max_divine=" + mx : ""}`);
+    $("rank").innerHTML = `<div class="tbl"><table><tr><th>Notable</th><th>${T("Emotions (in this order)", "Emocje (w tej kolejności)")}</th><th>DPS</th><th>EHP</th><th>${T("Score", "Wynik")}</th><th>${T("Cost", "Koszt")}</th></tr>
+      ${r.items.map(x => `<tr><td><b>${esc(x.name)}</b><div class="stats">${x.stats.map(esc).join("<br>")}</div></td><td>${recipe(x)}</td>
+        <td class="n">${pct(x.dps_pct)}</td><td class="n">${pct(x.ehp_pct)}</td><td class="n">${pct(x.score)}</td><td class="n">${costText(x.cost)}</td></tr>`).join("")}</table></div>
+      <p class="muted">${esc(r.note)} ${T("Checked", "Sprawdzono")} ${r.checked} notable.</p>`;
+  } catch (e) { $("rank").innerHTML = `<span class="err">${esc(e.message)}</span>`; }
+};
+document.querySelectorAll("select.e").forEach(s => { s.innerHTML = EMO.map(e => `<option>${e}</option>`).join(""); });
+$("look").onclick = async () => {
+  const em = [...document.querySelectorAll("select.e")].map(s => s.value).join(",");
+  const r = await api("/api/instill/lookup?emotions=" + encodeURIComponent(em));
+  $("look_out").innerHTML = r.items.length ? `<table>${r.items.map(x => `<tr><td><b>${esc(x.name)}</b>${x.exact_order ? "" : ` <span class="muted">(${T("other order", "inna kolejność")}: ${x.recipe.join(", ")})</span>`}<div class="stats">${x.stats.map(esc).join("<br>")}</div></td><td class="n">${costText(x.cost)}</td></tr>`).join("")}</table>`
+    : `<span class="muted">${T("No notable uses these three.", "Żaden notable nie używa tych trzech.")}</span>`;
+};
+</script>
+</body>
+</html>
