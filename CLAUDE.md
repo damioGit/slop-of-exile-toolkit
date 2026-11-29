@@ -1,6 +1,6 @@
-# Slop of Exile Helper
+# Slop of Exile Toolkit
 
-PoE2 build optimizer on top of the Path of Building (PoE2) engine. Plan: [PLAN.md](PLAN.md). Setup and API: [README.md](README.md).
+PoE2 toolkit for 1.0: in-game overlays (price checker, regex, campaign, loot filter...) plus the build optimizer on the Path of Building (PoE2) engine. No login, no paywall. Research on PoE2 MultiTool: docs/research/multitool-analysis.md. Plan: [PLAN.md](PLAN.md). Setup and API: [README.md](README.md).
 The user writes in casual Polish; answer in Polish.
 
 ## Answering build questions (MCP server `soe`)

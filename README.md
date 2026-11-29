@@ -1,4 +1,6 @@
-# Slop of Exile Helper
+# Slop of Exile Toolkit
+
+> Work in progress: the Path of Exile 2 toolkit for 1.0 (in-game overlays, price checker, regex, campaign, loot filter, economy, crafting) on top of Slop of Exile Helper. Plan: [PLAN.md](PLAN.md).
 
 A local Path of Exile 2 app that tells you what to improve in your build and how to craft it. Every number comes from the real **Path of Building (PoE2)** engine run on your character, not from memory or guides. Mod and crafting data come from **poe2db**, prices from **poe.ninja**.
 
@@ -8,7 +10,7 @@ It runs in your browser, on your computer. Your build stays with you. The interf
 
 ## Install (Windows 10/11)
 
-1. Download `slop-of-exile-helper-vX.Y.Z.zip` from **[Releases](https://github.com/damioGit/slop-of-exile-helper/releases/latest)** and unzip it somewhere it can stay (about 1 GB).
+1. Download `slop-of-exile-helper-vX.Y.Z.zip` from **[Releases](https://github.com/damioGit/slop-of-exile-toolkit/releases/latest)** and unzip it somewhere it can stay (about 1 GB).
 2. Double-click **`install.bat`**. If Python or Git is missing, the installer adds it (winget). Downloading Path of Building takes a few minutes.
 3. Start it with the **Slop of Exile Helper** desktop shortcut (or `run.bat`). The app opens in your browser; closing the black window stops it.
 4. Paste a Path of Building code or import a character from poe.ninja (`Name#1234` + character name).
