@@ -33,6 +33,8 @@ textarea { flex: 1; min-height: 120px; resize: none; background: #0a0807; color:
 canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: crosshair; }
 .muted { color: var(--muted); font-size: 12px; }
 </style>
+<link rel="stylesheet" href="/static/soe.css">
+<script>try { const t = localStorage.getItem("soe-theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
 </head>
 <body>
 <div class="box">
@@ -46,7 +48,7 @@ function T(en, pl) { return LANG === "pl" ? pl : en; }
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
 const OVERLAY = location.pathname.startsWith("/overlay/") && new URLSearchParams(location.search).has("float");
-if (OVERLAY) document.body.classList.add("overlay");
+if (OVERLAY) { document.body.classList.add("overlay"); document.documentElement.classList.add("float"); }
 const desk = () => { for (const w of [window, window.parent]) { try { if (w.pywebview && w.pywebview.api) return w.pywebview.api; } catch (e) {} } return null; };
 let pages = [], cur = null, saveTimer = null, status = "";
 const COLORS = ["#e7cf95", "#ffffff", "#e0675d", "#6cc28a", "#7fa9de", "#c58adf", "#e2b14a"];

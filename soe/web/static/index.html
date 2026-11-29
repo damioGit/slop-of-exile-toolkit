@@ -4,37 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Slop of Exile Toolkit</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=Alegreya+Sans:ital,wght@0,400;0,500;0,700;1,400&display=swap">
+<link rel="stylesheet" href="/static/soe.css">
 <style>
 /* Layout: one column of "stash panels" under a sticky character bar; items drawn as in-game tooltips.
    Dark stone + tarnished gold is the default look; light (parchment) only when chosen with the toggle. */
-:root {
-  --bg: #0d0b09; --bg-2: #15110d; --panel: #18130f; --panel-2: #211a14; --panel-3: #2a2119;
-  --text: #e3d9c6; --muted: #9d907b; --line: #3a2f22; --line-2: #5a4630;
-  --gold: #c8aa6e; --gold-2: #e7cf95; --accent: #c8aa6e; --accent-2: #e7cf95; --on-accent: #1a130b;
-  --good: #6cc28a; --bad: #e0675d; --warn: #e2b14a; --info: #7fa9de;
-  --r-normal: #c8c8c8; --r-magic: #8888ff; --r-rare: #ffff77; --r-unique: #af6025; --r-gem: #1ba29b;
-  --mod: #8888ff; --implicit: #8888ff; --fractured: #a29162; --crafted: #b4b4ff; --desecrated: #c58adf; --rune: #b7c2c9;
-  --g-str: #d1554f; --g-dex: #5fbf5a; --g-int: #6b8fe6;
-  --fire: #e2622f; --cold: #5aa7e0; --light: #e8c84a; --chaos: #b462d0; --phys: #b9a38a;
-  --shadow: 0 1px 0 rgba(255,220,160,.04) inset, 0 8px 24px rgba(0,0,0,.45);
-  --radius: 4px; --mono: ui-monospace, "Cascadia Code", Consolas, monospace;
-  --display: "Cinzel", "Trajan Pro", Georgia, serif;
-  --sans: "Alegreya Sans", "Segoe UI", system-ui, sans-serif;
-  color-scheme: dark;
-}
-:root[data-theme="light"] {
-  --bg: #e9e1d0; --bg-2: #e2d8c3; --panel: #f6f0e3; --panel-2: #ece3d0; --panel-3: #e2d6bd;
-  --text: #2a2116; --muted: #6e6150; --line: #cdbd9f; --line-2: #a98e62;
-  --gold: #8a6421; --gold-2: #6e4e14; --accent: #8a6421; --accent-2: #6e4e14; --on-accent: #fff8ea;
-  --good: #2d7a49; --bad: #b2362c; --warn: #9a6b0b; --info: #33649c;
-  --r-normal: #4b4b4b; --r-magic: #4141b8; --r-rare: #8a7a00; --r-unique: #9c4f15; --r-gem: #137a74;
-  --mod: #3c3cb0; --implicit: #3c3cb0; --fractured: #7c6a2c; --crafted: #5656c8; --desecrated: #8a3fa8; --rune: #546670;
-  --shadow: 0 1px 2px rgba(60,40,10,.12), 0 6px 18px rgba(60,40,10,.10);
-  color-scheme: light;
-}
+/* colour, type and spacing tokens: /static/soe.css (shared with the tool pages and overlays) */
 * { box-sizing: border-box; }
 html, body { margin: 0; }
 body { background: var(--bg); color: var(--text); font: 16px/1.45 var(--sans);
@@ -102,17 +76,22 @@ details.panel[open] > summary::before { transform: rotate(90deg); }
 .goals input[type=range] { width: 100%; accent-color: var(--gold); }
 
 /* tabs */
-nav.tabs { display: flex; gap: 2px; overflow-x: auto; margin: 4px 0 14px; scrollbar-width: thin; border-bottom: 1px solid var(--line-2); }
-nav.groups { display: flex; gap: 4px; flex-wrap: wrap; margin: 4px 0 6px; }
-nav.groups button { background: transparent; color: var(--muted); border: 1px solid var(--line); border-radius: 14px; padding: 3px 12px;
-  font-size: 12px; letter-spacing: .06em; text-transform: uppercase; box-shadow: none; cursor: pointer; }
-nav.groups button.on { color: var(--on-accent); background: var(--gold); border-color: var(--gold); }
+nav.tabs { display: flex; gap: 2px; overflow-x: auto; margin: 0 0 16px; scrollbar-width: thin; border-top: 2px solid var(--gold);
+  border-bottom: 1px solid var(--line-2); background: linear-gradient(180deg, color-mix(in srgb, var(--gold) 7%, transparent), transparent); padding: 2px 4px 0; }
+/* two rows: stash-style group tabs, then the open group's pages as quieter text tabs */
+nav.groups { display: flex; gap: 3px; flex-wrap: wrap; margin: 6px 0 0; padding: 0 2px; }
+nav.groups button { background: linear-gradient(180deg, var(--panel-2), var(--panel)); color: var(--muted);
+  border: 1px solid var(--line-2); border-bottom: 0; border-radius: 4px 4px 0 0; padding: .5em 1.3em;
+  font: 600 14px/1 var(--display); letter-spacing: .04em; box-shadow: none; cursor: pointer; }
+nav.groups button:hover { color: var(--gold-2); filter: none; }
+nav.groups button.on { color: var(--on-accent); border-color: var(--gold-2);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--gold) 92%, #fff 8%), color-mix(in srgb, var(--gold) 74%, #000 26%));
+  box-shadow: 0 1px 0 rgba(255,255,255,.22) inset; }
 nav.tabs button[hidden] { display: none; }
 nav.tabs button { background: transparent; color: var(--muted); border: 1px solid transparent; border-bottom: 0; box-shadow: none;
   border-radius: 3px 3px 0 0; font-size: 14.5px; padding: .5em 1.05em; }
 nav.tabs button:hover { color: var(--gold-2); filter: none; }
-nav.tabs button.on { background: linear-gradient(180deg, var(--panel-3), var(--panel)); color: var(--gold-2); border-color: var(--line-2);
-  box-shadow: inset 0 2px 0 var(--gold); }
+nav.tabs button.on { background: transparent; color: var(--gold-2); border-color: transparent; box-shadow: inset 0 -2px 0 var(--gold-2); }
 
 .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
 .tile { background: var(--panel-2); border: 1px solid var(--line); border-radius: 3px; padding: 10px 12px; }

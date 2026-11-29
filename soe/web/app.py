@@ -19,6 +19,9 @@ from soe.advisor.session import Session
 STATIC = Path(__file__).parent / "static"
 
 app = FastAPI(title="Slop of Exile Toolkit", docs_url="/api/docs", redoc_url=None)
+# the shared stylesheet and the fonts every page and overlay uses (local, so overlays work offline)
+from fastapi.staticfiles import StaticFiles  # noqa: E402
+app.mount("/static", StaticFiles(directory=STATIC), name="static")
 session = Session(os.environ.get("SOE_KB") or None)
 # the build the player worked on last; loaded again on start, so a restart never swaps or loses it
 LAST = Path(os.environ.get("SOE_LAST_BUILD") or Path(__file__).resolve().parents[2] / "data" / "user" / "last_session.json")

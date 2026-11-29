@@ -21,7 +21,7 @@ include = ["soe*"]
 
 [tool.setuptools.package-data]
 "soe.engine" = ["lua/*.lua"]
-"soe.web" = ["static/*"]
+"soe.web" = ["static/*", "static/fonts/*"]
 "soe.game" = ["data/*"]
 "soe.guides" = ["*.md"]
 

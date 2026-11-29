@@ -44,6 +44,8 @@ svg.sp { width: 70px; height: 20px; display: block; }
 .empty { color: var(--muted); padding: 16px; text-align: center; }
 a { color: #7fa9de; }
 </style>
+<link rel="stylesheet" href="/static/soe.css">
+<script>try { const t = localStorage.getItem("soe-theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
 </head>
 <body>
 <div class="wrap">
@@ -89,7 +91,7 @@ function trade(r) { return r.volume != null ? `${Math.round(r.volume)} <span cla
 function rowHtml(r) {
   return `<tr class="r ${r.liquid ? "" : "thin"}" data-name="${esc(r.name)}">
     <td>${r.image ? `<img src="${esc(r.image)}" alt="" loading="lazy">` : ""}</td>
-    <td><div class="nm">${esc(r.name)}</div>${r.base ? `<div class="bs">${esc(r.base)}</div>` : ""}</td>
+    <td><div class="nm ${r.type && r.type.startsWith("Unique") ? "r-Unique" : "r-Currency"}">${esc(r.name)}</div>${r.base ? `<div class="bs">${esc(r.base)}</div>` : ""}</td>
     <td class="n">${esc(r.text)}</td><td class="n">${chg(r.change)}</td><td>${spark(r.spark || [])}</td><td class="n">${trade(r)}</td></tr>`;
 }
 function tableHtml(list, sortable) {
