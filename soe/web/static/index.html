@@ -326,6 +326,8 @@ button.basebtn small { display: block; color: var(--muted); font-size: 12px; }
     <button data-tab="economy" data-pl="Ekonomia">Economy</button>
     <button data-tab="filter" data-pl="Filtr">Filter</button>
     <button data-tab="campaign" data-pl="Kampania">Campaign</button>
+    <button data-tab="notes" data-pl="Notatki">Notes</button>
+    <button data-tab="guides" data-pl="Poradniki">Guides</button>
     <button data-tab="hotkeys" data-pl="Skróty">Hotkeys</button>
     <button data-tab="skills" data-pl="Skille">Skills</button>
     <button data-tab="checkup" data-pl="Problemy">Problems</button>
@@ -1304,6 +1306,13 @@ views.well = async el => {
   el.innerHTML = `<iframe src="/overlay/well" title="Well of Souls" style="width:100%;height:calc(100vh - 170px);min-height:620px;border:0;border-radius:6px;background:var(--bg)"></iframe>`;
 };
 
+views.notes = async el => {
+  el.innerHTML = `<iframe src="/overlay/notes" title="Notes" style="width:100%;height:calc(100vh - 170px);min-height:560px;border:0;border-radius:6px;background:var(--bg)"></iframe>`;
+};
+views.guides = async el => {
+  el.innerHTML = `<iframe src="/overlay/guides" title="Guides" style="width:100%;height:calc(100vh - 170px);min-height:620px;border:0;border-radius:6px;background:var(--bg)"></iframe>`;
+};
+
 views.hotkeys = async el => {
   el.innerHTML = `<iframe src="/overlay/settings" title="Hotkeys" style="width:100%;height:calc(100vh - 170px);min-height:560px;border:0;border-radius:6px;background:var(--bg)"></iframe>`;
 };
@@ -1312,7 +1321,7 @@ views.hotkeys = async el => {
 async function render() {
   const el = $("#view");
   document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === state.tab));
-  if (!state.loaded && !["search", "craft", "regex", "campaign", "hotkeys", "sim", "economy", "filter", "well"].includes(state.tab)) { el.innerHTML = `<div class="panel empty"><b>${T("Welcome, exile", "Witaj, wygnańcze")}</b>${T("Paste a Path of Building code or import a character from poe.ninja.", "Wklej kod buildu z Path of Building albo zaimportuj postać z poe.ninja.")}</div>`; return; }
+  if (!state.loaded && !["search", "craft", "regex", "campaign", "hotkeys", "sim", "economy", "filter", "well", "notes", "guides"].includes(state.tab)) { el.innerHTML = `<div class="panel empty"><b>${T("Welcome, exile", "Witaj, wygnańcze")}</b>${T("Paste a Path of Building code or import a character from poe.ninja.", "Wklej kod buildu z Path of Building albo zaimportuj postać z poe.ninja.")}</div>`; return; }
   el.innerHTML = `<div class="panel"><span class="busy"></span> ${T("Calculating in Path of Building…", "Liczę w Path of Building…")}</div>`;
   try { await views[state.tab](el); } catch (e) { el.innerHTML = `<div class="panel"><b class="neg">${T("Error", "Błąd")}:</b> ${esc(e.message)}</div>`; }
 }

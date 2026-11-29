@@ -605,7 +605,7 @@ def _already_running(url: str) -> bool:
 OVERLAYS = {"price": "overlay-price.html", "regex": "regex.html", "campaign": "overlay-campaign.html",
             "settings": "settings.html", "sim": "simulator.html", "economy": "economy.html",
             "filter": "lootfilter.html", "upgrade": "quickupgrade.html", "instill": "instill.html",
-            "well": "wellofsouls.html"}
+            "well": "wellofsouls.html", "notes": "notes.html", "wheel": "wheel.html", "guides": "guides.html"}
 
 
 @app.get("/overlay/{name}")
@@ -730,6 +730,7 @@ def desktop_settings_save(payload: dict = Body(...)):
     new = payload.get("settings") or {}
     bad = []
     keys = [new.get("hotkeys", {}).get("price"), new.get("regex_overlay"), new.get("campaign_overlay"),
+            new.get("notes_overlay"), new.get("wheel_key"),
             *(new.get("chat") or {}).keys(), *(new.get("regex") or {}).keys()]
     for k in keys:
         if k and not config.validate_hotkey(k):
@@ -739,7 +740,8 @@ def desktop_settings_save(payload: dict = Body(...)):
     if bad or dup:
         return JSONResponse({"error": t("Unknown keys: ", "Nieznane klawisze: ") + ", ".join(bad) if bad else
                              t("The same key twice: ", "Ten sam klawisz dwa razy: ") + ", ".join(dup)}, status_code=400)
-    for k in ("hotkeys", "advanced_copy", "chat", "regex", "regex_overlay", "campaign_overlay", "only_in_game"):
+    for k in ("hotkeys", "advanced_copy", "chat", "regex", "regex_overlay", "campaign_overlay", "only_in_game",
+              "notes_overlay", "wheel_key", "wheel"):
         if k in new:
             cfg[k] = new[k]
     config.save_settings(cfg)
@@ -980,6 +982,50 @@ def launch_check(save: bool = False):
     """Big-patch readiness: data sources, the code's assumptions about the game, changes since the last snapshot."""
     from soe.pipeline import launch
     return locked(launch.run, False, session.pob, save)
+
+
+@app.get("/api/notes")
+def notes_list():
+    from soe import notes
+    return {"pages": notes.pages()}
+
+
+@app.get("/api/notes/{pid}")
+def notes_get(pid: str):
+    from soe import notes
+    p = notes.get(pid)
+    return p or JSONResponse({"error": "no such page"}, status_code=404)
+
+
+@app.post("/api/notes")
+def notes_save(payload: dict = Body(...)):
+    from soe import notes
+    try:
+        return notes.save(payload)
+    except ValueError as e:
+        return JSONResponse({"error": str(e)}, status_code=400)
+
+
+@app.post("/api/notes/{pid}/delete")
+def notes_delete(pid: str):
+    from soe import notes
+    notes.delete(pid)
+    return {"pages": notes.pages()}
+
+
+@app.get("/api/guides")
+def guides_list():
+    from soe import guides
+    from soe.i18n import lang
+    return {"guides": guides.listing(lang())}
+
+
+@app.get("/api/guides/{gid}")
+def guides_get(gid: str):
+    from soe import guides
+    from soe.i18n import lang
+    text = guides.get(gid, lang())
+    return {"id": gid, "markdown": text} if text else JSONResponse({"error": "no such guide"}, status_code=404)
 
 
 def main(host: str = "127.0.0.1", port: int = 8770, open_browser: bool = False):

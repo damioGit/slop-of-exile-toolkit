@@ -31,6 +31,8 @@ GAME_TITLES = ("Path of Exile 2", "Path of Exile")
 PRICE_W, PRICE_H = 400, 220
 REGEX_W, REGEX_H = 380, 420
 CAMPAIGN_W, CAMPAIGN_H = 340, 260
+NOTES_W, NOTES_H = 560, 620
+WHEEL_W = 310
 
 
 # ---- Windows helpers ------------------------------------------------------------------------------------
@@ -195,6 +197,8 @@ class Api:
             w.hide()
         if name == "campaign":
             self._desk.campaign_shown = False
+        if name == "notes":
+            self._desk.notes_shown = False
 
     def fit(self, name: str, height: int):
         w = self._desk.windows.get(name)
@@ -223,6 +227,26 @@ class Api:
         except Exception as e:
             return str(e)
         return "ok"
+
+    def wheel(self, i: int):
+        """A wheel action: back to the game, then one action."""
+        self.hide("wheel")
+        items = self._desk.cfg.get("wheel") or []
+        if not 0 <= int(i) < len(items):
+            return
+        it = items[int(i)]
+        act, arg = it.get("action"), it.get("arg")
+        if act == "overlay":
+            self._desk.show_overlay(str(arg))
+            return
+        hwnd = game_window()
+        if hwnd:
+            user32.SetForegroundWindow(hwnd)
+            time.sleep(0.08)
+        if act == "chat" and arg:
+            send_chat(str(arg))
+        elif act == "regex":
+            self._desk.regex(int(arg), force=True)
 
     def open_url(self, url: str):
         if url.startswith("https://"):
@@ -289,6 +313,32 @@ class Desktop:
         w.show()
         w.evaluate_js("window.reloadSlots && window.reloadSlots()")
 
+    def show_overlay(self, name: str):
+        if name == "campaign":
+            if not self.campaign_shown:
+                self.toggle_campaign()
+            return
+        if name == "regex":
+            self.toggle_regex_overlay()
+            return
+        w = self.windows.get(name)
+        if w:
+            w.show()
+
+    def toggle_notes(self):
+        w = self.windows["notes"]
+        self.notes_shown = not getattr(self, "notes_shown", False)
+        w.show() if self.notes_shown else w.hide()
+
+    def open_wheel(self):
+        if self.cfg.get("only_in_game") and not game_in_front():
+            return
+        w = self.windows["wheel"]
+        x, y = cursor_pos()
+        w.move(max(0, x - WHEEL_W // 2), max(0, y - WHEEL_W // 2))
+        w.show()
+        w.evaluate_js("window.reloadWheel && window.reloadWheel()")
+
     def toggle_campaign(self):
         w = self.windows["campaign"]
         if self.campaign_shown:
@@ -321,6 +371,10 @@ class Desktop:
                 keyboard.add_hotkey(key, lambda n=slot: threading.Thread(target=self.regex, args=(int(n),), daemon=True).start())
         if self.cfg.get("regex_overlay"):
             keyboard.add_hotkey(self.cfg["regex_overlay"], lambda: threading.Thread(target=self.toggle_regex_overlay, daemon=True).start())
+        if self.cfg.get("notes_overlay"):
+            keyboard.add_hotkey(self.cfg["notes_overlay"], lambda: threading.Thread(target=self.toggle_notes, daemon=True).start())
+        if self.cfg.get("wheel_key"):
+            keyboard.add_hotkey(self.cfg["wheel_key"], lambda: threading.Thread(target=self.open_wheel, daemon=True).start())
         if self.cfg.get("campaign_overlay"):
             keyboard.add_hotkey(self.cfg["campaign_overlay"], lambda: threading.Thread(target=self.toggle_campaign, daemon=True).start())
         for key, cmd in (self.cfg.get("chat") or {}).items():
@@ -346,6 +400,13 @@ class Desktop:
             t("Campaign", "Kampania"), self.url + "/overlay/campaign", width=CAMPAIGN_W, height=CAMPAIGN_H,
             x=max(0, sw - CAMPAIGN_W - 24), y=90, frameless=True, on_top=True, hidden=True, easy_drag=False,
             js_api=self.api, focus=False, background_color="#100c09")
+        self.windows["notes"] = webview.create_window(
+            t("Notes", "Notatki"), self.url + "/overlay/notes?float=1", width=NOTES_W, height=NOTES_H,
+            x=max(0, sw - NOTES_W - 24), y=120, frameless=True, on_top=True, hidden=True, easy_drag=False,
+            js_api=self.api, background_color="#100c09")
+        self.windows["wheel"] = webview.create_window(
+            t("Actions", "Akcje"), self.url + "/overlay/wheel", width=WHEEL_W, height=WHEEL_W, frameless=True,
+            on_top=True, hidden=True, easy_drag=False, js_api=self.api, transparent=True)
         self.windows["hub"].events.closed += lambda: os._exit(0)
 
         def after_start():

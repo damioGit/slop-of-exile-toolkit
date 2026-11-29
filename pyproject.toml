@@ -23,6 +23,7 @@ include = ["soe*"]
 "soe.engine" = ["lua/*.lua"]
 "soe.web" = ["static/*"]
 "soe.game" = ["data/*"]
+"soe.guides" = ["*.md"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

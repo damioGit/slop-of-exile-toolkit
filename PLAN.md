@@ -51,8 +51,8 @@ panel check every data source, rebuild what changed and report what broke (see d
 ### Phase 3: depth
 11. Passive tree planner (done: click a passive for its path and PoB gain, take/refund, copy the PoB code; atlas tree not yet: PoB has no atlas data), build import from poe.ninja (exists), PoB code export.
 12. Instilling calculator (done: every notable measured in PoB, emotion prices, "what do my emotions give"), Well of Souls helper (done: options, chances and PoB value), reward windows (done without OCR: list mode in the price overlay, Ctrl+D each reward). OCR scanning of reward windows: maybe later, opt-in.
-13. Notes and whiteboard overlays, selection wheel.
-14. Guides: our own short guides plus links; no 1.8 GB of videos.
+13. Notes and whiteboard overlays, selection wheel (done: F7 notes and boards, Ctrl+Space wheel, both configurable).
+14. Guides (done: 7 short guides EN/PL and links; no 1.8 GB of videos).
 
 ### Not doing
 Service board, MT Coins / trust, Discord-gated anything, premium tiers, MTX hideout downloads, OCR loot scanning in

@@ -15,9 +15,22 @@ DEFAULTS = {
     "regex": {"shift+1": 1, "shift+2": 2, "shift+3": 3, "shift+4": 4},  # key -> saved pattern slot
     "regex_overlay": "shift+space",
     "campaign_overlay": "f6",  # shows / hides the campaign guide and speedrun timer
+    "notes_overlay": "f7",     # notes and whiteboards over the game
+    "wheel_key": "ctrl+space",  # the quick action wheel at the cursor
+    # wheel actions: chat (a command), regex (a pattern slot), overlay (show one), price_list (the list mode)
+    "wheel": [
+        {"label": "Hideout", "action": "chat", "arg": "/hideout"},
+        {"label": "Pattern 1", "action": "regex", "arg": 1},
+        {"label": "Pattern 2", "action": "regex", "arg": 2},
+        {"label": "Campaign", "action": "overlay", "arg": "campaign"},
+        {"label": "Notes", "action": "overlay", "arg": "notes"},
+        {"label": "Invite last", "action": "chat", "arg": "/invite @last"},
+        {"label": "Patterns", "action": "overlay", "arg": "regex"},
+        {"label": "Log out", "action": "chat", "arg": "/exit"},
+    ],
     "only_in_game": True,   # hotkeys act only while the game window is in front
 }
-REPLACE = ("chat", "regex")
+REPLACE = ("chat", "regex", "wheel")
 # chat commands to pick from (one key sends one command)
 CHAT_COMMANDS = [
     ("/hideout", "Go to your hideout", "Idź do kryjówki"),

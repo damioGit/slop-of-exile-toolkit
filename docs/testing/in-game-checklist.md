@@ -49,6 +49,14 @@ Exiled Exchange 2 uses the same key: close it (or change one of the hotkeys) bef
 - [ ] An edited block (Hide, colours) looks in game as in the preview.
 - [ ] "Which block catches this item" agrees with what the game does for a few items.
 
+## Notes, wheel, reward lists
+
+- [ ] F7 shows the notes over the game; typing there does not reach the game; Esc / ✕ hides it.
+- [ ] The board draws with the mouse while the game is running; it is saved after a restart.
+- [ ] Ctrl+Space opens the wheel at the cursor; Hideout / a pattern slot / Campaign work and the game gets focus back.
+- [ ] Price overlay ☰ list mode: Ctrl+D on every option of a Ritual reward window lists them best first.
+- [ ] Well of Souls tab: paste a rare from the game; the options look like what the Well shows.
+
 ## Hotkeys tab and chat
 
 - [ ] Changing a key in the Hotkeys tab and saving works at once ("The new keys work now").

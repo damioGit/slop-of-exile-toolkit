@@ -18,6 +18,9 @@ os.environ["SOE_AUTOUPDATE"] = "0"
 os.environ["SOE_LOGWATCH"] = "0"
 os.environ["SOE_GAME_STATE"] = os.path.join(tempfile.mkdtemp(prefix="soe-game-"), "campaign.json")
 os.environ["SOE_REGEX_FILE"] = os.path.join(tempfile.mkdtemp(prefix="soe-regex-"), "regex.json")
+os.environ["SOE_NOTES_FILE"] = os.path.join(tempfile.mkdtemp(prefix="soe-notes-"), "notes.json")
+os.environ["SOE_FILTER_SETTINGS"] = os.path.join(tempfile.mkdtemp(prefix="soe-filter-"), "lootfilter.json")
+os.environ["SOE_DESKTOP_SETTINGS"] = os.path.join(tempfile.mkdtemp(prefix="soe-desk-"), "desktop.json")
 
 
 @pytest.fixture(scope="session")
