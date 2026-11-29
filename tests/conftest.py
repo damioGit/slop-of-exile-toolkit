@@ -14,6 +14,10 @@ os.environ["SOE_LEAGUE"] = "Test League"
 os.environ["SOE_POE2DB"] = "offline"
 # nor the auto-updater (GitHub, git, poe2db refresh)
 os.environ["SOE_AUTOUPDATE"] = "0"
+# tests never read the real game log or write the player's campaign, regex or desktop files
+os.environ["SOE_LOGWATCH"] = "0"
+os.environ["SOE_GAME_STATE"] = os.path.join(tempfile.mkdtemp(prefix="soe-game-"), "campaign.json")
+os.environ["SOE_REGEX_FILE"] = os.path.join(tempfile.mkdtemp(prefix="soe-regex-"), "regex.json")
 
 
 @pytest.fixture(scope="session")

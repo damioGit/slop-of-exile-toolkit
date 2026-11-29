@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hotkeys</title>
+<style>
+:root {
+  --bg: #0d0b09; --panel: #18130f; --panel-2: #211a14; --panel-3: #2a2119; --line: #3a2f22; --line-2: #5a4630;
+  --text: #e3d9c6; --muted: #9d907b; --gold: #c8aa6e; --gold-2: #e7cf95; --on-gold: #1a130b;
+  --good: #6cc28a; --bad: #e0675d;
+  --sans: "Segoe UI", system-ui, sans-serif; --mono: ui-monospace, "Cascadia Code", Consolas, monospace;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 var(--sans); }
+.wrap { max-width: 760px; margin: 0 auto; padding: 16px max(16px, env(safe-area-inset-right, 0px)) 32px max(16px, env(safe-area-inset-left, 0px)); }
+h1 { font-size: 20px; margin: 0 0 2px; color: var(--gold-2); font-weight: 600; }
+.sub { color: var(--muted); margin: 0 0 14px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 12px; margin-bottom: 12px; }
+.card h3 { margin: 0 0 8px; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+.row { display: grid; grid-template-columns: minmax(0, 1fr) 170px; gap: 10px; align-items: center; padding: 4px 0; }
+.row.chat { grid-template-columns: 130px minmax(0, 1fr) 32px; }
+input[type=text] { width: 100%; background: var(--panel-3); color: var(--text); border: 1px solid var(--line); border-radius: 4px;
+  padding: 5px 8px; font: 13px var(--mono); }
+input.key { cursor: pointer; text-align: center; }
+input.key:focus { border-color: var(--gold); outline: none; }
+.btn { background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: 4px; padding: 6px 12px; cursor: pointer; font: inherit; }
+.btn.primary { background: var(--gold); color: var(--on-gold); border-color: var(--gold); }
+.btn.small { padding: 2px 8px; }
+.muted { color: var(--muted); font-size: 12px; }
+.msg { margin-left: 10px; font-size: 13px; }
+.ok { color: var(--good); } .err { color: var(--bad); }
+label.chk { display: flex; gap: 8px; align-items: center; padding: 4px 0; }
+@media (max-width: 520px) { .row { grid-template-columns: minmax(0, 1fr); } .row.chat { grid-template-columns: 100px minmax(0, 1fr) 32px; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1 data-pl="Skróty klawiszowe">Hotkeys</h1>
+  <p class="sub" data-pl="Kliknij pole i naciśnij klawisze. Skróty działają tylko, gdy gra jest na wierzchu. Jeden klawisz to jedna akcja, zgodnie z zasadami GGG.">Click a field and press the keys. Hotkeys work only while the game is in front. One key press does one thing, as GGG's rules ask.</p>
+
+  <div class="card">
+    <h3 data-pl="Nakładki">Overlays</h3>
+    <div class="row"><span data-pl="Wycena itemu pod kursorem">Price check the item under the cursor</span><input class="key" type="text" id="k_price" readonly></div>
+    <div class="row"><span data-pl="Lista wzorców wyszukiwania">Search pattern list</span><input class="key" type="text" id="k_regex_overlay" readonly></div>
+    <div class="row"><span data-pl="Kampania i timer speedrunu (pokaż/ukryj)">Campaign and speedrun timer (show/hide)</span><input class="key" type="text" id="k_campaign_overlay" readonly></div>
+    <label class="chk"><input type="checkbox" id="advanced"> <span data-pl="Kopiuj z tierami modów (Ctrl+Alt+C)">Copy with mod tiers (Ctrl+Alt+C)</span></label>
+    <label class="chk"><input type="checkbox" id="onlyGame"> <span data-pl="Tylko gdy gra jest na wierzchu">Only while the game is in front</span></label>
+  </div>
+
+  <div class="card">
+    <h3 data-pl="Wzorce wyszukiwania (sloty)">Search patterns (slots)</h3>
+    <div id="regexRows"></div>
+  </div>
+
+  <div class="card">
+    <h3 data-pl="Komendy czatu">Chat commands</h3>
+    <div id="chatRows"></div>
+    <datalist id="cmds"></datalist>
+    <button class="btn small" id="addChat" data-pl="+ Dodaj komendę">+ Add a command</button>
+  </div>
+
+  <button class="btn primary" id="save" data-pl="Zapisz">Save</button><span class="msg" id="msg"></span>
+</div>
+<script>
+let LANG = "en";
+try { LANG = localStorage.getItem("soe-lang") || ((navigator.language || "").toLowerCase().startsWith("pl") ? "pl" : "en"); } catch (e) {}
+function T(en, pl) { return LANG === "pl" ? pl : en; }
+if (LANG === "pl") document.querySelectorAll("[data-pl]").forEach(el => { el.textContent = el.dataset.pl; });
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+// the page runs in an iframe of the Hub window: the desktop API lives on the parent
+const desk = () => { for (const w of [window, window.parent]) { try { if (w.pywebview && w.pywebview.api) return w.pywebview.api; } catch (e) {} } return null; };
+let cfg = null, cmds = [];
+
+// a key press -> the "keyboard" library's name ("ctrl+shift+d", "f6", "shift+space")
+function keyName(e) {
+  const mods = [];
+  if (e.ctrlKey) mods.push("ctrl");
+  if (e.altKey) mods.push("alt");
+  if (e.shiftKey) mods.push("shift");
+  let k = e.key;
+  if (["Control", "Alt", "Shift", "Meta"].includes(k)) return null;
+  if (e.code.startsWith("Digit")) k = e.code.slice(5);
+  else if (e.code.startsWith("Key")) k = e.code.slice(3).toLowerCase();
+  else if (e.code.startsWith("Numpad")) k = "num " + e.code.slice(6).toLowerCase();
+  else k = ({" ": "space", "Escape": "esc", "ArrowUp": "up", "ArrowDown": "down", "ArrowLeft": "left", "ArrowRight": "right"}[k] || k.toLowerCase());
+  return [...mods, k].join("+");
+}
+function bindKeyInputs() {
+  document.querySelectorAll("input.key").forEach(inp => {
+    inp.onkeydown = e => {
+      e.preventDefault();
+      if (e.key === "Backspace" || e.key === "Delete") { inp.value = ""; return; }
+      const n = keyName(e);
+      if (n) inp.value = n;
+    };
+    inp.placeholder = T("press keys", "naciśnij klawisze");
+  });
+}
+
+function chatRow(key, cmd) {
+  return `<div class="row chat"><input class="key" type="text" value="${esc(key)}" readonly>
+    <input type="text" class="cmd" list="cmds" value="${esc(cmd)}" placeholder="/hideout">
+    <button class="btn small rm">✕</button></div>`;
+}
+
+function render() {
+  $("k_price").value = cfg.hotkeys.price || "";
+  $("k_regex_overlay").value = cfg.regex_overlay || "";
+  $("k_campaign_overlay").value = cfg.campaign_overlay || "";
+  $("advanced").checked = !!cfg.advanced_copy;
+  $("onlyGame").checked = !!cfg.only_in_game;
+  const bySlot = {};
+  for (const [k, n] of Object.entries(cfg.regex || {})) bySlot[n] = k;
+  $("regexRows").innerHTML = [1, 2, 3, 4, 5, 6, 7, 8].map(n => `<div class="row"><span>${T("Slot", "Slot")} ${n}</span>
+    <input class="key rx" data-slot="${n}" type="text" value="${esc(bySlot[n] || "")}" readonly></div>`).join("");
+  $("chatRows").innerHTML = Object.entries(cfg.chat || {}).map(([k, c]) => chatRow(k, c)).join("");
+  $("cmds").innerHTML = cmds.map(c => `<option value="${esc(c.command)}">${esc(c.label)}</option>`).join("");
+  bindKeyInputs();
+}
+
+function collect() {
+  const regex = {};
+  document.querySelectorAll("input.rx").forEach(i => { if (i.value) regex[i.value] = Number(i.dataset.slot); });
+  const chat = {};
+  document.querySelectorAll("#chatRows .row").forEach(r => {
+    const k = r.querySelector("input.key").value, c = r.querySelector("input.cmd").value.trim();
+    if (k && c) chat[k] = c;
+  });
+  return {hotkeys: {...cfg.hotkeys, price: $("k_price").value}, regex_overlay: $("k_regex_overlay").value,
+          campaign_overlay: $("k_campaign_overlay").value, advanced_copy: $("advanced").checked,
+          only_in_game: $("onlyGame").checked, regex, chat};
+}
+
+async function load() {
+  const r = await (await fetch("/api/desktop/settings", {headers: {"X-SOE-Lang": LANG}})).json();
+  cfg = r.settings; cmds = r.commands; render();
+}
+
+$("addChat").onclick = () => { $("chatRows").insertAdjacentHTML("beforeend", chatRow("", "")); bindKeyInputs(); };
+$("chatRows").addEventListener("click", e => { if (e.target.classList.contains("rm")) e.target.closest(".row").remove(); });
+$("save").onclick = async () => {
+  const r = await fetch("/api/desktop/settings", {method: "POST", headers: {"Content-Type": "application/json", "X-SOE-Lang": LANG},
+    body: JSON.stringify({settings: collect()})});
+  const j = await r.json();
+  if (j.error) { $("msg").className = "msg err"; $("msg").textContent = j.error; return; }
+  cfg = j.settings; render();
+  const d = desk();
+  let note = T("Saved.", "Zapisano.");
+  if (d && d.reload_settings) { const res = await d.reload_settings(); note += res === "ok" ? " " + T("The new keys work now.", "Nowe klawisze już działają.") : " " + res; }
+  else note += " " + T("The desktop app picks them up on its next start.", "Aplikacja desktopowa weźmie je przy następnym starcie.");
+  $("msg").className = "msg ok"; $("msg").textContent = note;
+};
+load();
+</script>
+</body>
+</html>

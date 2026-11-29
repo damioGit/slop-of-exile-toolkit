@@ -602,7 +602,8 @@ def _already_running(url: str) -> bool:
 
 
 # ---- overlays (the desktop app shows these pages in always-on-top windows) ----------------------------
-OVERLAYS = {"price": "overlay-price.html", "regex": "regex.html"}
+OVERLAYS = {"price": "overlay-price.html", "regex": "regex.html", "campaign": "overlay-campaign.html",
+            "settings": "settings.html"}
 
 
 @app.get("/overlay/{name}")
@@ -669,6 +670,71 @@ def regex_slots():
 def regex_slots_save(payload: dict = Body(...)):
     from soe.regex import slots
     return {"slots": slots.save(payload.get("slots") or [])}
+
+
+@app.get("/api/game/state")
+def game_state(ahead: int = 6):
+    """Zone, campaign steps and speedrun timer from the game's Client.txt."""
+    from soe.game import service
+    return service.state(max(1, min(ahead, 30)))
+
+
+@app.post("/api/game/step")
+def game_step(payload: dict = Body(...)):
+    from soe.game import service
+    service.tracker().toggle(payload["id"])
+    return service.state()
+
+
+@app.post("/api/game/reset")
+def game_reset(payload: dict = Body(...)):
+    from soe.game import service
+    tr = service.tracker()
+    (tr.reset_run if payload.get("what") == "run" else tr.reset_campaign)()
+    return service.state()
+
+
+@app.post("/api/game/settings")
+def game_settings(payload: dict = Body(...)):
+    from soe.game import service
+    if "client_log" in payload:
+        service.set_log(payload.get("client_log"))
+    if "character" in payload:
+        tr = service.tracker()
+        tr.saved["character"] = payload.get("character") or None
+        tr._write()
+    return service.state()
+
+
+@app.get("/api/desktop/settings")
+def desktop_settings():
+    from soe.desktop import config
+    return {"settings": config.load_settings(),
+            "commands": [{"command": c, "label": t(en, pl)} for c, en, pl in config.CHAT_COMMANDS]}
+
+
+@app.post("/api/desktop/settings")
+def desktop_settings_save(payload: dict = Body(...)):
+    """Hotkeys and chat commands; the desktop app binds them again after the page saves."""
+    from soe.desktop import config
+    cfg = config.load_settings()
+    new = payload.get("settings") or {}
+    bad = []
+    keys = [new.get("hotkeys", {}).get("price"), new.get("regex_overlay"), new.get("campaign_overlay"),
+            *(new.get("chat") or {}).keys(), *(new.get("regex") or {}).keys()]
+    for k in keys:
+        if k and not config.validate_hotkey(k):
+            bad.append(k)
+    used = [k for k in keys if k]
+    dup = sorted({k for k in used if used.count(k) > 1})
+    if bad or dup:
+        return JSONResponse({"error": t("Unknown keys: ", "Nieznane klawisze: ") + ", ".join(bad) if bad else
+                             t("The same key twice: ", "Ten sam klawisz dwa razy: ") + ", ".join(dup)}, status_code=400)
+    for k in ("hotkeys", "advanced_copy", "chat", "regex", "regex_overlay", "campaign_overlay", "only_in_game"):
+        if k in new:
+            cfg[k] = new[k]
+    config.save_settings(cfg)
+    return desktop_settings()
 
 
 def main(host: str = "127.0.0.1", port: int = 8770, open_browser: bool = False):

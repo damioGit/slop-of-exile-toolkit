@@ -23,41 +23,14 @@ import webbrowser
 from ctypes import wintypes
 from pathlib import Path
 
+from soe.desktop.config import load_settings
 from soe.i18n import t
 
 ROOT = Path(__file__).resolve().parents[2]
-SETTINGS = Path(os.environ.get("SOE_DESKTOP_SETTINGS") or ROOT / "data" / "user" / "desktop.json")
 GAME_TITLES = ("Path of Exile 2", "Path of Exile")
-DEFAULTS = {
-    "port": 8770,
-    "hotkeys": {"price": "ctrl+d"},  # same as Exiled Exchange 2: turn one of them off
-    "advanced_copy": True,  # Ctrl+Alt+C: mod tiers and roll ranges
-    "chat": {"f5": "/hideout"},
-    "regex": {"shift+1": 1, "shift+2": 2, "shift+3": 3, "shift+4": 4},  # key -> saved pattern slot
-    "regex_overlay": "shift+space",
-    "only_in_game": True,   # hotkeys act only while the game window is in front
-}
 PRICE_W, PRICE_H = 400, 220
 REGEX_W, REGEX_H = 380, 420
-
-
-def load_settings() -> dict:
-    cfg = json.loads(json.dumps(DEFAULTS))
-    try:
-        user = json.loads(SETTINGS.read_text(encoding="utf-8"))
-        for k, v in user.items():
-            if isinstance(v, dict) and isinstance(cfg.get(k), dict):
-                cfg[k].update(v)
-            else:
-                cfg[k] = v
-    except (OSError, ValueError):
-        pass
-    return cfg
-
-
-def save_settings(cfg: dict) -> None:
-    SETTINGS.parent.mkdir(parents=True, exist_ok=True)
-    SETTINGS.write_text(json.dumps(cfg, indent=2), encoding="utf-8")
+CAMPAIGN_W, CAMPAIGN_H = 340, 260
 
 
 # ---- Windows helpers ------------------------------------------------------------------------------------
@@ -220,6 +193,8 @@ class Api:
         w = self._desk.windows.get(name)
         if w:
             w.hide()
+        if name == "campaign":
+            self._desk.campaign_shown = False
 
     def fit(self, name: str, height: int):
         w = self._desk.windows.get(name)
@@ -240,6 +215,15 @@ class Api:
             time.sleep(0.08)
         self._desk.regex(int(slot), force=True)
 
+    def reload_settings(self):
+        """After the settings page saved desktop.json: bind the new hotkeys."""
+        self._desk.cfg = load_settings()
+        try:
+            self._desk.bind_hotkeys()
+        except Exception as e:
+            return str(e)
+        return "ok"
+
     def open_url(self, url: str):
         if url.startswith("https://"):
             webbrowser.open(url)
@@ -254,7 +238,8 @@ class Desktop:
         self.url = ""
         self.windows: dict = {}
         self.heights: dict[str, int] = {}
-        self.widths: dict[str, int] = {"price": PRICE_W, "regex": REGEX_W}
+        self.widths: dict[str, int] = {"price": PRICE_W, "regex": REGEX_W, "campaign": CAMPAIGN_W}
+        self.campaign_shown = False
         self.api = Api(self)
         self._busy = threading.Lock()
 
@@ -304,6 +289,14 @@ class Desktop:
         w.show()
         w.evaluate_js("window.reloadSlots && window.reloadSlots()")
 
+    def toggle_campaign(self):
+        w = self.windows["campaign"]
+        if self.campaign_shown:
+            w.hide()
+        else:
+            w.show()
+        self.campaign_shown = not self.campaign_shown
+
     def bind_hotkeys(self):
         import keyboard
 
@@ -316,6 +309,8 @@ class Desktop:
                 keyboard.add_hotkey(key, lambda n=slot: threading.Thread(target=self.regex, args=(int(n),), daemon=True).start())
         if self.cfg.get("regex_overlay"):
             keyboard.add_hotkey(self.cfg["regex_overlay"], lambda: threading.Thread(target=self.toggle_regex_overlay, daemon=True).start())
+        if self.cfg.get("campaign_overlay"):
+            keyboard.add_hotkey(self.cfg["campaign_overlay"], lambda: threading.Thread(target=self.toggle_campaign, daemon=True).start())
         for key, cmd in (self.cfg.get("chat") or {}).items():
             if key and cmd:
                 keyboard.add_hotkey(key, lambda c=cmd: threading.Thread(target=self.chat, args=(c,), daemon=True).start())
@@ -334,6 +329,11 @@ class Desktop:
             t("Search patterns", "Wzorce wyszukiwania"), self.url + "/overlay/regex", width=REGEX_W, height=REGEX_H,
             frameless=True, on_top=True, hidden=True, easy_drag=False, js_api=self.api, focus=False,
             background_color="#100c09")
+        sw, _ = screen_size()
+        self.windows["campaign"] = webview.create_window(
+            t("Campaign", "Kampania"), self.url + "/overlay/campaign", width=CAMPAIGN_W, height=CAMPAIGN_H,
+            x=max(0, sw - CAMPAIGN_W - 24), y=90, frameless=True, on_top=True, hidden=True, easy_drag=False,
+            js_api=self.api, focus=False, background_color="#100c09")
         self.windows["hub"].events.closed += lambda: os._exit(0)
 
         def after_start():

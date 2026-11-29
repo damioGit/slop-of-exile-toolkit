@@ -31,6 +31,17 @@ Exiled Exchange 2 uses the same key: close it (or change one of the hotkeys) bef
 - [ ] Shift+Space shows the slot list; "Use" puts the pattern in the game's search and the game keeps focus.
 - [ ] Shift+1..4 does not clash with game keybinds (flasks, skills).
 
-## Chat (F5)
+## Campaign and speedrun (F6)
 
+- [ ] The Hub's Campaign tab says "reading the log" (Client.txt found by itself; Steam and standalone installs).
+- [ ] F6 shows the guide at the top right; entering a zone switches the steps within a second.
+- [ ] A new character in The Riverbank starts the timer at 0:00; act splits appear when entering acts 2, 3, 4.
+- [ ] Party members levelling do not replace your character (set your name in the Campaign tab if they do).
+- [ ] Ticking a step by hand survives a restart of the app.
+- [ ] 1.0 changes the campaign (new acts/zones): zones the route does not know show "Not a campaign zone".
+
+## Hotkeys tab and chat
+
+- [ ] Changing a key in the Hotkeys tab and saving works at once ("The new keys work now").
 - [ ] F5 in game goes to the hideout; nothing is typed when chat is already open.
+- [ ] "/invite @last" on a key invites the last whisper.

@@ -34,8 +34,8 @@ Principles:
 3. **Item vs my build** in the same overlay: PoB what-if of the copied item in its slot (DPS/EHP/res/attributes).
 4. **Regex** (done: generator from every mod line, slots, Shift+1..4, Shift+Space overlay): presets and builders for vendors, waystones, tablets, relics.
    Shift+1..4 at a vendor/stash.
-5. **Campaign + speedrun** overlay from `Client.txt`: current zone, next steps, permanent rewards, act/area timer.
-6. **Chat hotkeys**: /hideout, /exit, /invite @last, /kick @last, /dnd (one key, one command).
+5. **Campaign + speedrun** overlay from `Client.txt` (done, F6; route data from MultiTool, MIT): current zone, next steps, permanent rewards, act/area timer.
+6. **Chat hotkeys** (done, Hotkeys tab edits every key): /hideout, /exit, /invite @last, /kick @last, /dnd (one key, one command).
 
 ### Phase 2: first weeks
 7. Interactive **crafting simulator** on top of the Forge (apply currency step by step, history, undo), with the
