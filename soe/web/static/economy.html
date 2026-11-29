@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Economy</title>
+<style>
+:root {
+  --bg: #0d0b09; --panel: #18130f; --panel-2: #211a14; --panel-3: #2a2119; --line: #3a2f22; --line-2: #5a4630;
+  --text: #e3d9c6; --muted: #9d907b; --gold: #c8aa6e; --gold-2: #e7cf95; --on-gold: #1a130b;
+  --good: #6cc28a; --bad: #e0675d;
+  --sans: "Segoe UI", system-ui, sans-serif; --mono: ui-monospace, "Cascadia Code", Consolas, monospace;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 var(--sans); }
+.wrap { max-width: 1200px; margin: 0 auto; padding: 16px max(16px, env(safe-area-inset-right, 0px)) 32px max(16px, env(safe-area-inset-left, 0px)); }
+h1 { font-size: 20px; margin: 0 0 2px; color: var(--gold-2); font-weight: 600; }
+.sub { color: var(--muted); margin: 0 0 12px; }
+.bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
+.tabs { display: flex; gap: 4px; flex-wrap: wrap; }
+.tabs button { background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: 4px;
+  padding: 5px 10px; cursor: pointer; font: inherit; font-size: 13px; }
+.tabs button.on { background: var(--gold); color: var(--on-gold); border-color: var(--gold); }
+select, input[type=search] { background: var(--panel-3); color: var(--text); border: 1px solid var(--line); border-radius: 4px;
+  padding: 6px 8px; font: inherit; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 10px; min-width: 0; }
+.cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+@media (max-width: 860px) { .cols { grid-template-columns: minmax(0, 1fr); } }
+.card h3 { margin: 0 0 6px; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+.tbl { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 13px; }
+th { text-align: left; color: var(--muted); font-weight: 600; font-size: 11px; padding: 4px 6px; border-bottom: 1px solid var(--line);
+  cursor: pointer; white-space: nowrap; }
+td { padding: 3px 6px; border-bottom: 1px solid rgba(255,255,255,.03); vertical-align: middle; }
+tr.r:hover { background: var(--panel-2); cursor: pointer; }
+td.n { text-align: right; font-family: var(--mono); font-size: 12px; white-space: nowrap; }
+td img { width: 28px; height: 28px; object-fit: contain; display: block; }
+.nm { font-weight: 500; } .bs { color: var(--muted); font-size: 11px; }
+.up { color: var(--good); } .down { color: var(--bad); } .muted { color: var(--muted); font-size: 12px; }
+.thin { opacity: .55; }
+svg.sp { width: 70px; height: 20px; display: block; }
+.detail { position: sticky; top: 8px; }
+.empty { color: var(--muted); padding: 16px; text-align: center; }
+a { color: #7fa9de; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1 data-pl="Ekonomia">Economy</h1>
+  <p class="sub" id="sub"></p>
+  <div class="bar">
+    <div class="tabs" id="tabs"></div>
+  </div>
+  <div class="bar">
+    <select id="cat"></select>
+    <input type="search" id="q" placeholder="Search…" data-pl-ph="Szukaj…" style="flex:1; min-width:160px">
+    <label class="muted"><input type="checkbox" id="liquid" checked> <span data-pl="tylko z obrotem">only what trades</span></label>
+  </div>
+  <div id="view"></div>
+  <p class="muted" style="margin-top:12px"><span data-pl="Ceny z">Prices from</span> <a href="https://poe.ninja/poe2/economy" target="_blank" rel="noopener">poe.ninja</a>. <span data-pl="Zmiana = ostatnie 7 dni. Unikaty to ceny wystawione, nie sprzedane.">Change = last 7 days. Uniques are asking prices, not sales.</span></p>
+</div>
+<script>
+let LANG = "en";
+try { LANG = localStorage.getItem("soe-lang") || ((navigator.language || "").toLowerCase().startsWith("pl") ? "pl" : "en"); } catch (e) {}
+function T(en, pl) { return LANG === "pl" ? pl : en; }
+if (LANG === "pl") {
+  document.querySelectorAll("[data-pl]").forEach(el => { el.textContent = el.dataset.pl; });
+  document.querySelectorAll("[data-pl-ph]").forEach(el => { el.placeholder = el.dataset.plPh; });
+}
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+let mode = "movers", rows = [], movers = null, sortKey = "divine", sortDir = -1;
+
+async function api(path) { const r = await fetch(path, {headers: {"X-SOE-Lang": LANG}}); return r.json(); }
+
+function spark(data, w = 70, h = 20) {
+  const pts = data.map((v, i) => [i, v]).filter(p => p[1] != null);
+  if (pts.length < 2) return "";
+  const ys = pts.map(p => p[1]), lo = Math.min(...ys), hi = Math.max(...ys), span = hi - lo || 1;
+  const n = data.length - 1 || 1;
+  const d = pts.map(([i, v]) => `${(i / n * (w - 2) + 1).toFixed(1)},${(h - 1 - (v - lo) / span * (h - 2)).toFixed(1)}`).join(" ");
+  const col = ys[ys.length - 1] >= ys[0] ? "var(--good)" : "var(--bad)";
+  return `<svg class="sp" viewBox="0 0 ${w} ${h}" style="width:${w}px;height:${h}px"><polyline fill="none" stroke="${col}" stroke-width="1.5" points="${d}"/></svg>`;
+}
+function chg(v) { return v == null ? `<span class="muted">–</span>` : `<span class="${v > 0 ? "up" : v < 0 ? "down" : ""}">${v > 0 ? "+" : ""}${v.toFixed(1)}%</span>`; }
+function trade(r) { return r.volume != null ? `${Math.round(r.volume)} <span class="muted">div/d</span>` : r.listings != null ? `${r.listings} <span class="muted">${T("listed", "ofert")}</span>` : "–"; }
+
+function rowHtml(r) {
+  return `<tr class="r ${r.liquid ? "" : "thin"}" data-name="${esc(r.name)}">
+    <td>${r.image ? `<img src="${esc(r.image)}" alt="" loading="lazy">` : ""}</td>
+    <td><div class="nm">${esc(r.name)}</div>${r.base ? `<div class="bs">${esc(r.base)}</div>` : ""}</td>
+    <td class="n">${esc(r.text)}</td><td class="n">${chg(r.change)}</td><td>${spark(r.spark || [])}</td><td class="n">${trade(r)}</td></tr>`;
+}
+function tableHtml(list, sortable) {
+  const th = (k, en, pl) => `<th ${sortable ? `data-sort="${k}"` : ""}>${T(en, pl)}${sortable && sortKey === k ? (sortDir < 0 ? " ▾" : " ▴") : ""}</th>`;
+  return `<div class="tbl"><table><tr><th></th>${th("name", "Item", "Item")}${th("divine", "Price", "Cena")}${th("change", "7 days", "7 dni")}<th></th>${th("trade", "Trades", "Obrót")}</tr>
+    ${list.map(rowHtml).join("") || `<tr><td colspan="6" class="empty">${T("Nothing here.", "Nic tu nie ma.")}</td></tr>`}</table></div>`;
+}
+
+function filtered(list) {
+  const q = $("q").value.trim().toLowerCase();
+  return list.filter(r => (!$("liquid").checked || r.liquid) && (!q || r.name.toLowerCase().includes(q) || (r.base || "").toLowerCase().includes(q)));
+}
+
+function render() {
+  $("tabs").innerHTML = [["movers", "What moves", "Co się rusza"], ["table", "Categories", "Kategorie"]]
+    .map(([k, en, pl]) => `<button data-mode="${k}" class="${k === mode ? "on" : ""}">${T(en, pl)}</button>`).join("");
+  $("cat").hidden = mode !== "table";
+  if (mode === "movers") {
+    if (!movers) { $("view").innerHTML = `<div class="empty">${T("Loading…", "Wczytuję…")}</div>`; return; }
+    $("view").innerHTML = `<p class="muted">${esc(movers.note)}</p><div class="cols">
+      <div class="card"><h3>${T("Rising", "Rośnie")}</h3>${tableHtml(filtered(movers.rising), false)}</div>
+      <div class="card"><h3>${T("Falling", "Spada")}</h3>${tableHtml(filtered(movers.falling), false)}</div></div>`;
+  } else {
+    const val = r => sortKey === "name" ? r.name.toLowerCase() : sortKey === "trade" ? (r.volume ?? r.listings ?? 0) : (r[sortKey] ?? -1e9);
+    const list = filtered(rows).slice().sort((a, b) => (val(a) > val(b) ? 1 : val(a) < val(b) ? -1 : 0) * sortDir);
+    $("view").innerHTML = `<div class="card">${tableHtml(list, true)}</div>`;
+  }
+}
+
+async function loadTable() {
+  $("view").innerHTML = `<div class="empty">${T("Loading…", "Wczytuję…")}</div>`;
+  const r = await api("/api/economy/table?type=" + encodeURIComponent($("cat").value));
+  rows = r.rows || [];
+  render();
+}
+
+async function showHistory(name) {
+  const h = await api("/api/economy/history?name=" + encodeURIComponent(name));
+  const days = h.days || [];
+  const msg = days.length > 1
+    ? days.slice(-14).map(d => `${d.day}: ${d.divine} div`).join(" · ")
+    : T("No longer history yet: the app saves one price a day.", "Jeszcze brak dłuższej historii: aplikacja zapisuje jedną cenę dziennie.");
+  const tr = document.querySelector(`tr[data-name="${CSS.escape(name)}"]`);
+  document.querySelectorAll("tr.hist").forEach(x => x.remove());
+  if (tr) tr.insertAdjacentHTML("afterend", `<tr class="hist"><td></td><td colspan="5" class="muted">${esc(msg)}</td></tr>`);
+}
+
+document.addEventListener("click", e => {
+  const m = e.target.closest("[data-mode]");
+  if (m) { mode = m.dataset.mode; if (mode === "table" && !rows.length) loadTable(); else render(); return; }
+  const s = e.target.closest("[data-sort]");
+  if (s) { const k = s.dataset.sort; sortDir = sortKey === k ? -sortDir : (k === "name" ? 1 : -1); sortKey = k; render(); return; }
+  const r = e.target.closest("tr.r");
+  if (r) showHistory(r.dataset.name);
+});
+$("cat").onchange = loadTable;
+$("q").oninput = render;
+$("liquid").onchange = render;
+
+(async () => {
+  const c = await api("/api/economy/categories");
+  $("cat").innerHTML = c.categories.map(x => `<option value="${esc(x.type)}">${esc(x.label)}</option>`).join("");
+  const st = c.status || {};
+  $("sub").textContent = `${T("League", "Liga")}: ${c.league}` + (st.divine_in_exalted ? ` · 1 div = ${Math.round(st.divine_in_exalted)} ex` : "") +
+    (st.divine_in_chaos ? ` · ${Math.round(st.divine_in_chaos)} chaos` : "");
+  render();
+  movers = await api("/api/economy/movers");
+  render();
+})();
+</script>
+</body>
+</html>

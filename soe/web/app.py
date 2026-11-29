@@ -603,7 +603,7 @@ def _already_running(url: str) -> bool:
 
 # ---- overlays (the desktop app shows these pages in always-on-top windows) ----------------------------
 OVERLAYS = {"price": "overlay-price.html", "regex": "regex.html", "campaign": "overlay-campaign.html",
-            "settings": "settings.html", "sim": "simulator.html"}
+            "settings": "settings.html", "sim": "simulator.html", "economy": "economy.html"}
 
 
 @app.get("/overlay/{name}")
@@ -794,6 +794,43 @@ def sim_reset(sid: str):
 @app.post("/api/sim/{sid}/want")
 def sim_want(sid: str, payload: dict = Body(...)):
     return _sim(sid, lambda s: s.set_wanted(payload.get("wanted") or []))
+
+
+def _economy():
+    from soe.prices import default_prices, economy
+    p = default_prices()
+    try:
+        economy.snapshot(p)  # once a day: our own price history
+    except Exception:
+        pass
+    return p, economy
+
+
+@app.get("/api/economy/categories")
+def economy_categories():
+    p, economy = _economy()
+    return {"league": p.league, "categories": economy.categories(), "status": p.status()}
+
+
+@app.get("/api/economy/table")
+def economy_table(type: str = "Currency"):
+    p, economy = _economy()
+    try:
+        return {"league": p.league, "type": type, "rows": economy.table(p, type)}
+    except ValueError as e:
+        return JSONResponse({"error": str(e)}, status_code=400)
+
+
+@app.get("/api/economy/movers")
+def economy_movers(min_divine: float = 0.05):
+    p, economy = _economy()
+    return economy.movers(p, min_divine=min_divine)
+
+
+@app.get("/api/economy/history")
+def economy_history(name: str):
+    p, economy = _economy()
+    return economy.history(p, name)
 
 
 def main(host: str = "127.0.0.1", port: int = 8770, open_browser: bool = False):
