@@ -109,7 +109,7 @@ class Updater:
     # ---- what is installed ---------------------------------------------------------
     def local(self) -> dict:
         from soe.kb import poe2db
-        from soe.kb.build import current_db_path
+        from soe.kb.build import SCHEMA_VERSION, current_db_path
 
         pinned = (ROOT / "POB_VERSION").read_text().strip() if (ROOT / "POB_VERSION").exists() else None
         pob_ok = (ROOT / "vendor" / "PathOfBuilding-PoE2" / "src" / "HeadlessWrapper.lua").exists()
@@ -135,7 +135,8 @@ class Updater:
         return {
             "pob": {"pinned": pinned, "installed": pob_ok},
             "kb": {"pob_version": kb_meta.get("pob_version"), "built_at": kb_meta.get("built_at"),
-                   "tree": kb_meta.get("tree_version"), "matches": bool(kb_meta) and kb_meta.get("pob_version") == pinned},
+                   "tree": kb_meta.get("tree_version"), "matches": bool(kb_meta) and kb_meta.get("pob_version") == pinned
+                   and str(kb_meta.get("schema")) == str(SCHEMA_VERSION)},
             "poe2db": {"pages": len(fetched), "stale": stale, "oldest": _age(min(fetched)) if fetched else None,
                        "newest": _age(max(fetched)) if fetched else None},
             "prices": {"updated": _age(newest_price), "old": not newest_price or time.time() - newest_price > 6 * 3600},

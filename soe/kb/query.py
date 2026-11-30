@@ -184,6 +184,35 @@ class KB:
                 out.append(m)
         return out
 
+    def corruption_mods(self, base: dict) -> list[dict]:
+        """Corrupted enchantments the base can get (PoB has no real weights: each counts the same)."""
+        tags = set(base["tags"])
+        return [m for m in self._rows("SELECT * FROM mods WHERE domain = 'Corruption' AND type = 'Corrupted'")
+                if next((v for k, v in zip(m["weight_keys"], m["weight_vals"]) if k in tags), 0) > 0]
+
+    def runes_for(self, base: dict) -> list[dict]:
+        """Augments that do something in this base: [{"name", "type", "text"}]. Empty before the knowledge base is
+        rebuilt with runes (schema 4)."""
+        props = base.get("props") if isinstance(base.get("props"), dict) else {}
+        slots = list(props.get("augment_types") or [])
+        if not slots or not props.get("socket_limit"):
+            return []
+        tags = set(base["tags"])
+        if "weapon" in slots or tags & {"wand", "staff"}:
+            slots.append("martial weapon wand or staff")
+        try:
+            rows = self._rows(f"SELECT * FROM runes WHERE slot IN ({','.join('?' * len(slots))}) ORDER BY type, name, slot",
+                              slots)
+        except sqlite3.OperationalError:
+            return []
+        out: dict[str, dict] = {}
+        for r in rows:
+            if r["name"] in out:
+                out[r["name"]]["text"] += " / " + r["text"]
+            else:
+                out[r["name"]] = {"name": r["name"], "type": r["type"], "text": r["text"]}
+        return list(out.values())
+
     def essences_for(self, mod_id: str) -> list[dict]:
         return self._rows("SELECT name, family AS essence_type, tier_level, item_type FROM essences WHERE mod_id = ?",
                           (mod_id,))

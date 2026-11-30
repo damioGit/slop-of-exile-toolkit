@@ -34,7 +34,24 @@ TRACKED = {
     "Greater Exalted Orb": ("like Exalted, mods from a minimum level", "jak Exalted, mody od min. poziomu"),
     "Perfect Exalted Orb": ("like Exalted, mods from a minimum level", "jak Exalted, mody od min. poziomu"),
     "Chaos Orb": ("removes a random mod and adds a random one", "usuwa losowy mod i dodaje losowy"),
+    "Greater Chaos Orb": ("like Chaos, adds mods from a minimum level", "jak Chaos, dodaje mody od min. poziomu"),
+    "Perfect Chaos Orb": ("like Chaos, adds mods from a minimum level", "jak Chaos, dodaje mody od min. poziomu"),
     "Orb of Annulment": ("removes a random mod", "usuwa losowy mod"),
+    "Omen of Sinistral Erasure": ("the Chaos removes only a prefix", "Chaos usuwa tylko prefix"),
+    "Omen of Dextral Erasure": ("the Chaos removes only a suffix", "Chaos usuwa tylko suffix"),
+    "Omen of Whittling": ("the Chaos removes the lowest level mod", "Chaos usuwa mod o najniższym poziomie"),
+    "Omen of Greater Exaltation": ("the Exalt adds two mods", "Exalt dodaje dwa mody"),
+    "Omen of Greater Annulment": ("the Annul removes two mods", "Annul usuwa dwa mody"),
+    "Divine Orb": ("rerolls the numbers of the mods", "losuje na nowo liczby w modach"),
+    "Omen of the Blessed": ("the Divine rerolls only implicits", "Divine losuje tylko implicity"),
+    "Vaal Orb": ("changes the item unpredictably and corrupts it", "zmienia item losowo i go korumpuje"),
+    "Omen of Corruption": ("the Vaal Orb always changes something", "Vaal Orb zawsze coś zmienia"),
+    "Hinekora's Lock": ("shows the result of the next currency; any change removes it",
+                        "pokazuje wynik następnej waluty; każda zmiana to usuwa"),
+    "Artificer's Orb": ("adds an augment socket to a martial weapon, wand, staff or armour",
+                        "dodaje gniazdo do broni, różdżki, kostura albo pancerza"),
+    "Flesh Catalyst": ("quality that enhances matching mods on a ring or amulet, replaces another type",
+                       "jakość, która wzmacnia pasujące mody na pierścieniu lub amulecie; zastępuje inny typ"),
     "Omen of Sinistral Exaltation": ("the Exalt adds only a prefix", "Exalt dodaje tylko prefix"),
     "Omen of Dextral Exaltation": ("the Exalt adds only a suffix", "Exalt dodaje tylko suffix"),
     "Omen of Sinistral Annulment": ("the Annul removes only a prefix", "Annul usuwa tylko prefix"),
@@ -56,6 +73,7 @@ TRACKED = {
 }
 # the minimum modifier levels the code was written with (used when poe2db has nothing)
 DEFAULT_MIN = {"Greater Exalted Orb": 35, "Perfect Exalted Orb": 50,
+               "Greater Chaos Orb": 35, "Perfect Chaos Orb": 50,
                "Ancient Rib": 40, "Ancient Collarbone": 40, "Ancient Jawbone": 40}
 
 

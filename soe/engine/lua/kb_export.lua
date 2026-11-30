@@ -78,7 +78,7 @@ local function skillRecord(id, ge, level)
 end
 
 function soe.kb_export()
-	local out = { gems = {}, skills = {}, mods = {}, bases = {}, uniques = {}, nodes = {}, classes = {} }
+	local out = { gems = {}, skills = {}, mods = {}, bases = {}, uniques = {}, nodes = {}, classes = {}, runes = {} }
 
 	-- gems (things you socket) and every skill (incl. ones granted by items / ascendancies)
 	local skillsFromGems = {}
@@ -127,9 +127,32 @@ function soe.kb_export()
 		end
 	end
 
+	-- augments (runes, soul cores, ...): what each does in each kind of item
+	for name, slots in pairs(data.itemMods.Runes or {}) do
+		for slot, m in pairs(slots) do
+			if type(m) == "table" then
+				out.runes[#out.runes + 1] = { name = name, slot = slot, type = m.type, text = copyList(m) }
+			end
+		end
+	end
+
 	-- item bases
 	for name, b in pairs(data.itemBases) do
 		local props = {}
+		props.socket_limit = b.socketLimit  -- every socket counts here, also from corruption and exceptional bases
+		-- the kinds of item its augments are listed under (same rule as PoB's GetSocketedAugmentTypes)
+		local sub, kind, tags = b.subType and b.subType:lower(), (b.type or ""):lower(), b.tags or {}
+		local augments = {}
+		local broad = b.weapon and "weapon" or b.armour and "armour"
+			or (tags.wand or tags.staff or tags.sceptre) and "caster"
+		if broad then augments[1] = broad end
+		augments[#augments + 1] = (sub == "warstaff" and "quarterstaff")
+			or (kind == "shield" and sub == "evasion" and "buckler") or kind
+		props.augment_types = augments
+		props.implicit_tags = {}  -- one list per implicit line
+		for i, list in ipairs(b.implicitModTypes or {}) do
+			props.implicit_tags[i] = type(list) == "table" and copyList(list) or {}
+		end
 		for _, k in ipairs({ "armour", "weapon", "flask", "charm", "tincture", "spirit" }) do
 			if type(b[k]) == "table" then
 				local p = {}

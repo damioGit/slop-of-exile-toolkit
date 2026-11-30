@@ -38,7 +38,7 @@ Principles:
 6. **Chat hotkeys** (done, Hotkeys tab edits every key): /hideout, /exit, /invite @last, /kick @last, /dnd (one key, one command).
 
 ### Phase 2: first weeks
-7. Interactive **crafting simulator** (done: Simulator tab, "What next" odds per currency) on top of the Forge (apply currency step by step, history, undo), with the
+7. Interactive **crafting simulator** (done: Simulator tab, "What next" odds per currency; values, quality, catalysts, sockets, Vaal, Hinekora's Lock and replay since 2026-11-30) on top of the Forge (apply currency step by step, history, undo), with the
    Forge's routes as its "what next" advice.
 8. **Economy** (done: categories, what moves, daily price history, price gaps between currencies from GGG's exchange history): poe.ninja tables, early-league investment and flip view, price history.
 9. **Loot filter editor** (done: (SoE) copy with poe.ninja tiers refreshed hourly, block editor, "which block catches this item"): read/write `.filter` files, tiers by poe.ninja price, refresh on a timer, reload.
@@ -56,9 +56,8 @@ panel check every data source, rebuild what changed and report what broke (see d
 14. Guides (done: 7 short guides EN/PL and links; no 1.8 GB of videos).
 
 ### Still missing
-The full comparison is at the end of docs/research/multitool-analysis.md. Next: the simulator's missing currency
-(catalysts, quality, sockets and runes, Vaal, Divine, Hinekora's Lock), "what else can roll" in the price check, undo in
-the filter editor, GGG build planner files, a tray icon.
+The full comparison is at the end of docs/research/multitool-analysis.md. Next: "what else can roll" in the price
+check, undo in the filter editor, importing an item into the simulator, GGG build planner files, a tray icon.
 
 ### Not doing
 Service board, MT Coins / trust, Discord-gated anything, premium tiers, MTX hideout downloads, OCR loot scanning in

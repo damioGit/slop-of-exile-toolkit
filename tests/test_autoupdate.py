@@ -81,3 +81,22 @@ def test_polish_on_request():
         assert quick.max_hit_card({"PhysicalMaximumHitTaken": 2000, "FireMaximumHitTaken": 9000})["title"].endswith("Fizyczne")
     finally:
         reset_lang(tok)
+
+
+def test_old_knowledge_base_format_is_rebuilt(kb_path, monkeypatch, tmp_path):
+    import shutil
+    import sqlite3
+
+    from soe.kb import build
+    from soe.pipeline import autoupdate as A
+
+    db = tmp_path / "kb.sqlite"
+    shutil.copy(kb_path, db)
+    monkeypatch.setattr(build, "current_db_path", lambda: db)
+    updater = next(v for v in vars(A).values() if isinstance(v, type) and hasattr(v, "local"))()
+    assert updater.local()["kb"]["matches"]
+    con = sqlite3.connect(db)
+    con.execute("UPDATE meta SET value = '3' WHERE key = 'schema'")
+    con.commit()
+    con.close()
+    assert not updater.local()["kb"]["matches"]

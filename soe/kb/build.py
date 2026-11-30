@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[2]
 DATA_DIR = ROOT / "data"
 POINTER = DATA_DIR / "kb.current"  # name of the current database file
 LEGACY_DB = DATA_DIR / "kb.sqlite"
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4  # the app rebuilds the knowledge base when this changes
 
 
 def current_db_path() -> Path:
@@ -53,6 +53,7 @@ CREATE INDEX mods_grp ON mods(grp);
 CREATE TABLE bases (
     name TEXT PRIMARY KEY, type TEXT, sub_type TEXT, tags TEXT, implicit TEXT, req TEXT, props TEXT, hidden INT
 );
+CREATE TABLE runes (name TEXT, slot TEXT, type TEXT, text TEXT, PRIMARY KEY (name, slot));
 CREATE TABLE uniques (
     name TEXT, base TEXT, slot_type TEXT, league TEXT, req_level INT, implicits TEXT, mods TEXT, raw TEXT,
     PRIMARY KEY (name, base)
@@ -176,6 +177,10 @@ def build(db_path: Path | None = None, game_data: dict | None = None, pob_versio
         )
         if not b.get("hidden"):
             search.append(("base", b["name"], b["name"], " ".join([b.get("type") or "", b.get("sub_type") or "", b.get("implicit") or ""])))
+
+    for r in game_data.get("runes") or []:
+        con.execute("INSERT OR REPLACE INTO runes VALUES (?,?,?,?)",
+                    (r["name"], r["slot"], r.get("type"), " / ".join(r.get("text") or [])))
 
     for u in game_data["uniques"]:
         p = parse_unique(u["raw"])

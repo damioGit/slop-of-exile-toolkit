@@ -864,7 +864,44 @@ def sim_view(sid: str):
 
 @app.post("/api/sim/{sid}/act")
 def sim_act(sid: str, payload: dict = Body(...)):
-    return _sim(sid, lambda s: s.act(payload["action"], payload.get("omens") or []))
+    return _sim(sid, lambda s: s.act(payload["action"], payload.get("omens") or [], outcome=payload.get("outcome")))
+
+
+@app.post("/api/sim/{sid}/socket")
+def sim_socket(sid: str, payload: dict = Body(...)):
+    """Put an augment (rune, soul core...) into a socket."""
+    return _sim(sid, lambda s: s.socket(payload.get("index"), payload.get("name")))
+
+
+def _sim_read(sid: str, fn):
+    """Something about a simulation that changes nothing in it."""
+    from soe.items import simulator
+    try:
+        with session.lock:
+            return fn(simulator.get(sid))
+    except KeyError:
+        return JSONResponse({"error": t("This simulation expired: start a new one.",
+                                        "Ta symulacja wygasła: zacznij nową.")}, status_code=404)
+    except ValueError as e:
+        return JSONResponse({"error": str(e)}, status_code=400)
+
+
+@app.post("/api/sim/{sid}/preview")
+def sim_preview(sid: str, payload: dict = Body(...)):
+    """What Hinekora's Lock foresees for a currency."""
+    return _sim_read(sid, lambda s: s.preview(payload.get("action"), payload.get("omens") or []))
+
+
+@app.get("/api/sim/{sid}/step/{step}")
+def sim_step(sid: str, step: int):
+    """Replay: the item after that many steps."""
+    return _sim_read(sid, lambda s: s.step_view(step))
+
+
+@app.post("/api/sim/{sid}/branch")
+def sim_branch(sid: str, payload: dict = Body(...)):
+    """Go on from an earlier step in a new simulation; the old one stays."""
+    return _sim_read(sid, lambda s: s.branch(payload.get("step")).view())
 
 
 @app.post("/api/sim/{sid}/choose")

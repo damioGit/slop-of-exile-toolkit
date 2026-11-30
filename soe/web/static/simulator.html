@@ -48,6 +48,19 @@ input[type=number] { width: 70px; }
 .mod.slot { color: #4a3f31; font-style: italic; }
 .reveal { margin-top: 10px; border: 1px dashed var(--desecrated); border-radius: 4px; padding: 8px; }
 .reveal .btn { display: block; width: 100%; margin: 4px 0; color: var(--desecrated); }
+.mod .rng { display: block; font-size: 11px; color: var(--muted); }
+.mod.impl { color: #b7c2c9; } .mod.ench { color: #d08770; } .mod.enh { text-shadow: 0 0 6px rgba(200,170,110,.6); }
+.cor { color: var(--bad); font-weight: 600; } .fore { color: var(--info); }
+.sock { display: flex; gap: 6px; align-items: center; margin-top: 6px; text-align: left; font-size: 12px; }
+.sock select { flex: 1; min-width: 0; padding: 3px 6px; font-size: 12px; }
+.preview { margin-top: 10px; border: 1px dashed var(--info); border-radius: 4px; padding: 8px; min-height: 64px; }
+.replay { margin-top: 10px; border: 1px solid var(--gold); border-radius: 4px; padding: 8px; }
+.replay .item { margin-top: 8px; }
+.notes { margin-top: 10px; font-size: 12px; color: var(--muted); }
+.notes summary { cursor: pointer; color: var(--gold); }
+.notes ul { margin: 6px 0 0; padding-left: 18px; }
+.hist button.step { display: block; width: 100%; text-align: left; background: none; border: 0; color: inherit; font: inherit; padding: 2px 0; cursor: pointer; }
+.hist button.step:hover, .hist button.step.on { background: var(--panel-2); }
 /* currency */
 .group { margin-bottom: 8px; }
 .group h4 { margin: 0 0 4px; font-size: 12px; color: var(--gold); font-weight: 600; }
@@ -90,14 +103,19 @@ td.n { text-align: right; font-family: var(--mono); font-size: 12px; }
       <div class="card">
         <h3 data-pl="Item">Item</h3>
         <div class="item" id="item"></div>
+        <div id="sockets"></div>
         <div id="reveal"></div>
+        <div class="preview" id="preview" hidden></div>
+        <div class="replay" id="replay" hidden></div>
         <div class="row" style="margin-top:10px">
           <button class="btn small" id="undo" data-pl="Cofnij">Undo</button>
           <button class="btn small" id="reset" data-pl="Nowa baza">New base</button>
+          <button class="btn small" id="back" hidden data-pl="Wróć do poprzedniej wersji">Back to the earlier version</button>
           <span class="muted" id="cost"></span>
         </div>
         <h3 style="margin-top:12px" data-pl="Historia">History</h3>
         <div class="hist" id="hist"></div>
+        <details class="notes"><summary data-pl="Czego nie wiadomo na pewno">What is not known for sure</summary><ul id="notes"></ul></details>
       </div>
       <div class="card">
         <h3 data-pl="Omeny">Omens</h3>
@@ -105,8 +123,7 @@ td.n { text-align: right; font-family: var(--mono); font-size: 12px; }
           <label><input type="radio" name="side" value="" checked> <span data-pl="bez strony">no side</span></label>
           <label><input type="radio" name="side" value="Sinistral"> <span data-pl="Sinistral (prefiks)">Sinistral (prefix)</span></label>
           <label><input type="radio" name="side" value="Dextral"> <span data-pl="Dextral (sufiks)">Dextral (suffix)</span></label>
-          <label><input type="checkbox" id="oEchoes"> Omen of Abyssal Echoes</label>
-          <label><input type="checkbox" id="oLight"> Omen of Light</label>
+          <div id="omens"></div>
         </div>
         <h3 data-pl="Waluta">Currency</h3>
         <div id="acts"></div>
@@ -181,37 +198,112 @@ async function start(base) {
 }
 
 // ---- omens for the action the player clicks
+// the ones without a side; only those that work with something on the item now are shown
+const OMENS = ["Omen of Greater Exaltation", "Omen of Whittling", "Omen of Greater Annulment", "Omen of Light",
+               "Omen of Abyssal Echoes", "Omen of the Blessed", "Omen of Corruption"];
+const picked = new Set();
 function omensFor(a) {
   const side = document.querySelector("input[name=side]:checked").value;
-  const out = [];
   const allowed = a.omens || [];
-  if (side) {
-    const m = allowed.find(o => o.includes(side));
-    if (m) out.push(m);
-  }
-  if ($("oEchoes").checked && allowed.includes("Omen of Abyssal Echoes")) out.push("Omen of Abyssal Echoes");
-  if ($("oLight").checked && allowed.includes("Omen of Light")) out.push("Omen of Light");
+  const out = allowed.filter(o => picked.has(o));
+  const m = side && allowed.find(o => o.includes(side));
+  if (m) out.push(m);
   return out;
+}
+function renderOmens() {
+  const now = new Set(V.actions.flatMap(a => a.omens || []));
+  $("omens").innerHTML = OMENS.filter(o => now.has(o)).map(o =>
+    `<label><input type="checkbox" data-omen="${esc(o)}" ${picked.has(o) ? "checked" : ""}> ${esc(o)}</label>`).join("");
 }
 
 const KIND = {transmute: ["Make it magic", "Zrób magiczny"], alchemy: ["Make it rare (4 mods)", "Zrób rzadki (4 mody)"],
   augment: ["Add to magic", "Dodaj do magicznego"], regal: ["Make it rare", "Zrób rzadki"],
   essence: ["Essences (magic → rare)", "Esencje (magiczny → rzadki)"], exalt: ["Add a mod", "Dodaj mod"],
   chaos: ["Swap a mod", "Zamień mod"], annul: ["Remove a mod", "Usuń mod"], fracture: ["Lock a mod", "Zablokuj mod"],
-  perfect_essence: ["Perfect Essences (swap in)", "Perfect Essence (podmiana)"], bone: ["Desecrate", "Zbezcześć"]};
+  perfect_essence: ["Perfect Essences (swap in)", "Perfect Essence (podmiana)"], bone: ["Desecrate", "Zbezcześć"],
+  divine: ["Roll the numbers again", "Wylosuj liczby od nowa"], quality: ["Quality to the maximum", "Jakość do maksimum"],
+  catalyst: ["Catalysts (to the maximum)", "Katalizatory (do maksimum)"], socket: ["Add a socket", "Dodaj gniazdo"],
+  vaal: ["Corrupt (final)", "Skorumpuj (ostateczne)"], lock: ["See the next result", "Zobacz następny wynik"]};
+
+function itemHtml(it) {
+  const pre = it.mods.filter(m => m.type === "Prefix"), suf = it.mods.filter(m => m.type === "Suffix");
+  const rng = m => m.range && m.range !== m.text ? `<span class="rng">${esc(m.range)}</span>` : "";
+  const modHtml = m => `<div class="mod ${m.desecrated ? "des" : ""} ${m.fractured ? "frac" : ""} ${m.wanted ? "want" : ""} ${m.enhanced ? "enh" : ""}">${esc(m.text)}<span class="tag">${m.type === "Prefix" ? "P" : "S"}${m.tier ? " T" + m.tier : ""}${m.desecrated ? " des" : ""}${m.fractured ? " frac" : ""}</span>${rng(m)}</div>`;
+  const open = it.rarity !== "Normal" && !it.corrupted;
+  const slots = (n, label) => open ? Array.from({length: Math.max(0, n)}, () => `<div class="mod slot">${label}</div>`).join("") : "";
+  const extra = it.enchants.map(m => `<div class="mod ench">${esc(m.text)}${rng(m)}</div>`).join("") +
+    it.implicits.map(m => `<div class="mod impl ${m.enhanced ? "enh" : ""}">${esc(m.text)}${rng(m)}</div>`).join("") +
+    it.sockets.filter(Boolean).map(r => r.text.split(" / ").map(x => `<div class="mod impl">${esc(x)}</div>`).join("")).join("");
+  return `<div class="nm" style="color:var(--r-${it.rarity})">${esc(it.rarity === "Normal" ? it.base : (it.rarity === "Magic" ? T("Magic ", "Magiczny ") : T("Rare ", "Rzadki ")) + it.base)}</div>
+    <div class="bs">${esc(it.type)} · ilvl ${it.ilvl}${it.sockets.length ? ` · ${T("sockets", "gniazda")}: ${it.sockets.length}` : ""}</div>
+    ${it.quality ? `<div class="mod impl">${T("Quality", "Jakość")}: +${it.quality}%${it.quality_type ? ` (${esc(it.quality_type)})` : ""}${it.quality_effect ? `<span class="rng">${esc(it.quality_effect)}</span>` : ""}</div>` : ""}
+    ${extra ? `<div class="sep"></div>${extra}` : ""}<div class="sep"></div>
+    ${pre.map(modHtml).join("")}${slots(it.open.Prefix, T("open prefix", "wolny prefiks"))}
+    ${(pre.length || suf.length) ? `<div class="sep"></div>` : ""}
+    ${suf.map(modHtml).join("")}${slots(it.open.Suffix, T("open suffix", "wolny sufiks"))}
+    ${it.rarity === "Normal" ? `<div class="muted">${T("No mods yet", "Jeszcze bez modów")}</div>` : ""}
+    ${it.foreseeing ? `<div class="fore">${T("Foreseeing", "Przewidywanie")}</div>` : ""}
+    ${it.corrupted ? `<div class="cor">${T("Corrupted", "Skorumpowany")}</div>` : ""}`;
+}
+
+function renderSockets() {
+  $("sockets").innerHTML = V.sockets.map((r, i) => `<label class="sock"><span>${T("Socket", "Gniazdo")} ${i + 1}</span>
+    <select data-sock="${i}" ${V.reveal || !V.augments.length ? "disabled" : ""}><option value="">${r ? esc(r.name) : T("empty", "puste")}</option>
+    ${V.augments.filter(x => !r || x.name !== r.name).map(x => `<option value="${esc(x.name)}">${esc(x.name)}: ${esc(x.text)}</option>`).join("")}</select></label>`).join("") +
+    (V.sockets.length && !V.augments.length ? `<div class="muted">${T("No augment data yet: it comes with the next knowledge base update (Data panel).", "Brak danych o ulepszeniach: pojawią się po aktualizacji bazy wiedzy (panel danych).")}</div>` : "");
+}
+
+// ---- Hinekora's Lock: point at a currency to see its result
+let previewNo = 0, previewed = null;
+const lockText = () => T("Point at a currency: this is exactly what it will do. Any change removes the foresight.", "Najedź na walutę: dokładnie to zrobi. Każda zmiana usuwa przewidywanie.");
+async function showPreview(id) {
+  const a = V && V.foreseeing && V.actions.find(x => x.id === id);
+  if (!a) return;
+  const omens = omensFor(a), key = [V.id, V.history.length, id, ...omens].join("|");
+  if (key === previewed) return;
+  previewed = key;
+  const no = ++previewNo;
+  let html;
+  try {
+    const r = await api(`/api/sim/${V.id}/preview`, {action: id, omens});
+    html = `<b>${esc([id, ...omens].join(" + "))}</b><div class="muted">${esc(r.note)}</div>${r.item ? `<div class="item" style="margin-top:6px">${itemHtml(r.item)}</div>` : ""}`;
+  } catch (e) { html = `<span class="err">${esc(e.message)}</span>`; }
+  if (no === previewNo && V && V.foreseeing) $("preview").innerHTML = html;
+}
+
+// ---- replay
+let shownStep = null, parents = [], replayNo = 0;
+async function showStep(n) {
+  const no = ++replayNo;
+  try {
+    const r = await api(`/api/sim/${V.id}/step/${n}`);
+    if (no !== replayNo) return;
+    shownStep = r.step;
+    $("replay").hidden = false;
+    $("replay").innerHTML = `<div class="row"><button class="btn small" data-go="${n - 1}" ${n <= 0 ? "disabled" : ""}>←</button>
+      <label>${T("Step", "Krok")} <input type="number" id="gostep" min="0" max="${r.of}" value="${n}"> / ${r.of}</label>
+      <button class="btn small" data-go="${n + 1}" ${n >= r.of ? "disabled" : ""}>→</button>
+      <span class="muted">${r.cost_divine} div</span></div>
+      <div class="muted" style="margin-top:4px">${r.action ? `<b>${esc([r.action, ...r.omens].join(" + "))}</b><br>${esc(r.note)}` : T("The fresh base", "Świeża baza")}</div>
+      <div class="item">${itemHtml(r.item)}</div>
+      <div class="row" style="margin-top:8px"><button class="btn small primary" data-branch="${n}">${T("Continue from here", "Craftuj dalej od tego kroku")}</button>
+      <button class="btn small" data-closereplay="1">${T("Close", "Zamknij")}</button></div>`;
+    document.querySelectorAll(".hist .step").forEach(x => x.classList.toggle("on", Number(x.dataset.go) === n));
+  } catch (e) { $("err").textContent = e.message; }
+}
+function closeReplay() { replayNo++; shownStep = null; $("replay").hidden = true; document.querySelectorAll(".hist .step.on").forEach(x => x.classList.remove("on")); }
 
 function render() {
   if (!V) return;
-  // item
-  const pre = V.mods.filter(m => m.type === "Prefix"), suf = V.mods.filter(m => m.type === "Suffix");
-  const modHtml = m => `<div class="mod ${m.desecrated ? "des" : ""} ${m.fractured ? "frac" : ""} ${m.wanted ? "want" : ""}">${esc(m.text)}<span class="tag">${m.type === "Prefix" ? "P" : "S"}${m.tier ? " T" + m.tier : ""}${m.desecrated ? " des" : ""}${m.fractured ? " frac" : ""}</span></div>`;
-  const slots = (n, label) => Array.from({length: Math.max(0, n)}, () => `<div class="mod slot">${label}</div>`).join("");
-  $("item").innerHTML = `<div class="nm" style="color:var(--r-${V.rarity})">${esc(V.rarity === "Normal" ? V.base : (V.rarity === "Magic" ? T("Magic ", "Magiczny ") : T("Rare ", "Rzadki ")) + V.base)}</div>
-    <div class="bs">${esc(V.type)} · ilvl ${V.ilvl}</div><div class="sep"></div>
-    ${pre.map(modHtml).join("")}${V.rarity !== "Normal" ? slots(V.open.Prefix, T("open prefix", "wolny prefiks")) : ""}
-    ${(pre.length || suf.length) ? `<div class="sep"></div>` : ""}
-    ${suf.map(modHtml).join("")}${V.rarity !== "Normal" ? slots(V.open.Suffix, T("open suffix", "wolny sufiks")) : ""}
-    ${V.rarity === "Normal" ? `<div class="muted">${T("No mods yet", "Jeszcze bez modów")}</div>` : ""}`;
+  closeReplay();
+  $("item").innerHTML = itemHtml(V);
+  renderSockets();
+  renderOmens();
+  previewNo++; previewed = null;
+  $("preview").hidden = !V.foreseeing;
+  $("preview").innerHTML = `<span class="muted">${lockText()}</span>`;
+  $("notes").innerHTML = V.assumptions.map(x => `<li>${esc(x)}</li>`).join("");
+  $("back").hidden = !parents.length;
   // reveal
   $("reveal").innerHTML = V.reveal ? `<div class="reveal"><b>${T("Well of Souls: pick one", "Studnia Dusz: wybierz jeden")}</b>
     ${V.reveal.options.map((o, i) => `<button class="btn" data-choose="${i}">${o.wanted ? "★ " : ""}${esc(o.text)} <span class="muted">${o.type === "Prefix" ? "P" : "S"} T${o.tier || "?"}</span></button>`).join("")}
@@ -220,13 +312,14 @@ function render() {
   const groups = {};
   for (const a of V.actions) (groups[a.kind] = groups[a.kind] || []).push(a);
   $("acts").innerHTML = Object.entries(groups).map(([k, list]) => `<div class="group"><h4>${esc(T(...(KIND[k] || [k, k])))}</h4>
-    <div class="acts">${list.map(a => `<button class="btn small" data-act="${esc(a.id)}" title="${esc(a.mod || "")}">${esc(a.id.replace("Essence of ", "Ess. "))}</button>`).join("")}</div></div>`).join("") ||
-    `<div class="muted">${V.reveal ? T("Pick a revealed mod first.", "Najpierw wybierz odkryty mod.") : T("Nothing more can be used on this item.", "Na tym itemie nic więcej nie da się użyć.")}</div>`;
+    <div class="acts">${k === "vaal" ? `<select id="outcome" ${V.foreseeing ? "disabled" : ""} aria-label="${T("Result", "Wynik")}"><option value="">${T("Random result", "Losowy wynik")}</option>${list[0].outcomes.map(o => `<option value="${esc(o.id)}">${esc(o.label)}</option>`).join("")}</select>` : ""}${list.map(a => `<button class="btn small" data-act="${esc(a.id)}" title="${esc(a.mod || "")}">${esc(a.id.replace("Essence of ", "Ess. "))}</button>`).join("")}</div></div>`).join("") ||
+    `<div class="muted">${V.reveal ? T("Pick a revealed mod first.", "Najpierw wybierz odkryty mod.") : V.corrupted ? T("Corrupted: no more currency. Augments still go into its sockets.", "Skorumpowany: waluty już nie działają. W gniazda nadal można włożyć ulepszenia.") : T("Nothing more can be used on this item.", "Na tym itemie nic więcej nie da się użyć.")}</div>`;
   // history + cost
-  $("hist").innerHTML = V.history.slice().reverse().map(h => `<div><b>${esc(h.action)}</b>${h.omens.length ? " + " + esc(h.omens.join(", ")) : ""}<br><span class="muted">${esc(h.note)}</span></div>`).join("") ||
+  $("hist").innerHTML = V.history.map((h, i) => `<div><button class="step" data-go="${i + 1}" title="${T("Show the item after this step", "Pokaż item po tym kroku")}">${i + 1}. <b>${esc(h.action)}</b>${h.omens.length ? " + " + esc(h.omens.join(", ")) : ""}<br><span class="muted">${esc(h.note)}</span></button></div>`).reverse().join("") ||
     `<div class="muted">${T("Click a currency to start.", "Kliknij walutę, żeby zacząć.")}</div>`;
   const n = Object.values(V.spent).reduce((a, b) => a + b, 0);
   $("cost").textContent = n ? `${n} ${T("used", "użyć")} · ${V.cost_divine} div${V.unpriced.length ? " + " + T("unpriced", "bez ceny") + ": " + V.unpriced.length : ""}` : "";
+  if (V.uncounted.length) $("cost").textContent += `${n ? " · " : ""}${T("not counted", "nie wliczono")}: ${V.uncounted.join(", ")}`;
   $("undo").disabled = !V.history.length;
   renderWanted();
   renderAdvice();
@@ -239,14 +332,14 @@ function renderWanted() {
 
 function renderAdvice() {
   if (!wanted.length) { $("advice").innerHTML = ""; return; }
-  if (!V.advice.length) { $("advice").innerHTML = `<div class="muted">${V.reveal ? T("Pick a revealed mod first.", "Najpierw wybierz odkryty mod.") : T("No currency moves this item forward now.", "Żadna waluta teraz nie przybliża tego itemu.")}</div>`; return; }
+  if (!V.advice.length) { $("advice").innerHTML = `<div class="muted">${V.foreseeing ? T("Hinekora's Lock knows the real result: point at a currency.", "Hinekora's Lock zna prawdziwy wynik: najedź na walutę.") : V.reveal ? T("Pick a revealed mod first.", "Najpierw wybierz odkryty mod.") : T("No currency moves this item forward now.", "Żadna waluta teraz nie przybliża tego itemu.")}</div>`; return; }
   $("advice").innerHTML = `<div class="muted" style="margin-bottom:4px">${T("You have", "Masz")} ${V.have}/${wanted.length}. ${T("One step of each:", "Jeden krok każdą walutą:")}</div>
     <table><tr><th>${T("Currency", "Waluta")}</th><th class="n">${T("adds", "doda")}</th><th class="n">${T("loses", "zabierze")}</th><th class="n">${T("price", "cena")}</th><th></th></tr>
     ${V.advice.map(a => `<tr><td>${esc(a.action)}${a.omens.length ? `<div class="muted">+ ${esc(a.omens.join(", "))}</div>` : ""}</td>
       <td class="n ${a.gain_pct ? "up" : ""}">${a.gain_pct}%</td><td class="n ${a.lose_pct ? "down" : ""}">${a.lose_pct}%</td>
       <td class="n">${a.price_divine != null ? a.price_divine + " div" : "?"}</td>
       <td><button class="btn small" data-adv='${esc(JSON.stringify({action: a.action, omens: a.omens}))}'>${T("Use", "Użyj")}</button></td></tr>`).join("")}</table>
-    <div class="muted" style="margin-top:4px">${T("A quick estimate from 300 tries per row; prices from poe.ninja.", "Szybka ocena z 300 prób na wiersz; ceny z poe.ninja.")}</div>`;
+    <div class="muted" style="margin-top:4px">${T("A quick estimate from 300 tries per row; prices from GGG's exchange or poe.ninja.", "Szybka ocena z 300 prób na wiersz; ceny z giełdy GGG albo poe.ninja.")}</div>`;
 }
 
 async function step(path, body) {
@@ -271,11 +364,22 @@ async function setWanted() {
 }
 
 document.addEventListener("click", async e => {
-  const el = e.target.closest("[data-base],[data-act],[data-choose],[data-reroll],[data-adv],[data-w],[data-rmw]");
+  const el = e.target.closest("[data-base],[data-act],[data-choose],[data-reroll],[data-adv],[data-w],[data-rmw],[data-go],[data-branch],[data-closereplay]");
   if (!el) return;
   const d = el.dataset;
-  if (d.base) return start(d.base);
-  if (d.act) { const a = V.actions.find(x => x.id === d.act); return step("act", {action: a.id, omens: omensFor(a)}); }
+  if (d.base) { parents = []; picked.clear(); return start(d.base); }
+  if (d.go !== undefined) return showStep(Number(d.go));
+  if (d.closereplay) return closeReplay();
+  if (d.branch !== undefined) {
+    const old = V.id;
+    try { V = await api(`/api/sim/${old}/branch`, {step: Number(d.branch)}); parents.push(old); render(); } catch (e) { $("err").textContent = e.message; }
+    return;
+  }
+  if (d.act) {
+    const a = V.actions.find(x => x.id === d.act), body = {action: a.id, omens: omensFor(a)};
+    if (a.kind === "vaal" && $("outcome").value) body.outcome = $("outcome").value;
+    return step("act", body);
+  }
   if (d.choose) return step("choose", {index: Number(d.choose)});
   if (d.reroll) return step("choose", {reroll: true});
   if (d.adv) { const a = JSON.parse(d.adv); return step("act", a); }
@@ -288,8 +392,26 @@ document.addEventListener("click", async e => {
   }
   if (d.rmw !== undefined) { wanted.splice(Number(d.rmw), 1); return setWanted(); }
 });
+document.addEventListener("change", e => {
+  const d = e.target.dataset;
+  if (d.omen) { if (e.target.checked) picked.add(d.omen); else picked.delete(d.omen); previewed = null; }
+  else if (d.sock !== undefined && e.target.value) step("socket", {index: Number(d.sock), name: e.target.value});
+  else if (e.target.id === "gostep") showStep(Math.max(0, Math.min(V.history.length, Number(e.target.value) || 0)));
+  else if (e.target.name === "side") previewed = null;
+});
+for (const ev of ["mouseover", "focusin"])
+  $("acts").addEventListener(ev, e => { const el = e.target.closest("[data-act]"); if (el) showPreview(el.dataset.act); });
+$("back").onclick = async () => {
+  const id = parents[parents.length - 1];
+  try {
+    V = await api(`/api/sim/${id}`);
+    parents.pop();
+    // the wanted mods may have changed since: keep the ones on the screen
+    await setWanted();
+  } catch (e) { parents = []; $("back").hidden = true; $("err").textContent = e.message; }
+};
 $("undo").onclick = () => step("undo");
-$("reset").onclick = () => { $("main").hidden = true; V = null; $("q").value = ""; showBases(); };
+$("reset").onclick = () => { parents = []; picked.clear(); $("main").hidden = true; V = null; $("q").value = ""; showBases(); };
 $("type").onchange = showBases;
 $("q").oninput = showBases;
 $("wq").oninput = searchWanted;
