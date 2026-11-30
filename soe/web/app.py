@@ -608,7 +608,8 @@ def _already_running(url: str) -> bool:
 OVERLAYS = {"price": "overlay-price.html", "regex": "regex.html", "campaign": "overlay-campaign.html",
             "settings": "settings.html", "sim": "simulator.html", "economy": "economy.html",
             "filter": "lootfilter.html", "upgrade": "quickupgrade.html", "instill": "instill.html",
-            "well": "wellofsouls.html", "notes": "notes.html", "wheel": "wheel.html", "guides": "guides.html"}
+            "well": "wellofsouls.html", "notes": "notes.html", "wheel": "wheel.html", "guides": "guides.html",
+            "links": "links.html"}
 
 
 @app.get("/overlay/{name}")
@@ -625,9 +626,22 @@ def pricecheck(payload: dict = Body(...)):
     from soe.prices import pricecheck as pc
     try:
         return pc.check(payload.get("text") or "", session if session.base else None,
-                        use_trade=payload.get("trade", True), lock=session.lock)
+                        use_trade=payload.get("trade", True), lock=session.lock, search=payload.get("search"))
     except ValueError as e:
-        return JSONResponse({"error": str(e), "kind": "not_item"}, status_code=400)
+        kind = "search" if payload.get("search") is not None else "not_item"
+        return JSONResponse({"error": str(e), "kind": kind}, status_code=400)
+
+
+@app.post("/api/pricecheck/rule")
+def pricecheck_rule(payload: dict = Body(...)):
+    """Mark a mod as valuable from its value up, or remove that mark."""
+    from soe.prices import rules
+    text = payload.get("text") or ""
+    try:
+        rules.toggle(text)
+    except ValueError as e:
+        return JSONResponse({"error": str(e)}, status_code=400)
+    return {"valuable": rules.matches(text)}
 
 
 @app.get("/api/pricecheck/history")
@@ -704,6 +718,67 @@ def game_reset(payload: dict = Body(...)):
     tr = service.tracker()
     (tr.reset_run if payload.get("what") == "run" else tr.reset_campaign)()
     return service.state()
+
+
+@app.get("/api/game/runs")
+def game_runs():
+    """Finished speedruns, newest first."""
+    from soe.game import service
+    return service.tracker().runs_view()
+
+
+@app.post("/api/game/runs")
+def game_runs_change(payload: dict = Body(...)):
+    """{"delete": start} removes a run; {"compare": start or null} picks the run the timer compares with."""
+    from soe.game import service
+    tr = service.tracker()
+    if "delete" in payload:
+        tr.delete_run(payload["delete"])
+    if "compare" in payload:
+        tr.compare_with(payload["compare"])
+    return tr.runs_view()
+
+
+@app.get("/api/links")
+def links_list():
+    from soe import links
+    from soe.prices import default_prices
+    return {"links": links.load(), "defaults": links.defaults(default_prices().league)}
+
+
+@app.post("/api/links")
+def links_save(payload: dict = Body(...)):
+    from soe import links
+    try:
+        return {"link": links.save(payload)}
+    except ValueError as e:
+        return JSONResponse({"error": str(e)}, status_code=400)
+
+
+@app.post("/api/links/{link_id}/delete")
+def links_delete(link_id: str):
+    from soe import links
+    links.delete(link_id)
+    return {"ok": True}
+
+
+@app.get("/api/backup")
+def backup_export():
+    """The player's settings in one file (hotkeys, patterns, notes, links, price rules, filter, speedruns)."""
+    import time
+
+    from soe import backup
+    name = f"soe-settings-{time.strftime('%Y-%m-%d')}.json"
+    return JSONResponse(backup.export(), headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
+
+@app.post("/api/backup/restore")
+def backup_restore(payload: dict = Body(...)):
+    from soe import backup
+    try:
+        return backup.restore(payload)
+    except ValueError as e:
+        return JSONResponse({"error": str(e)}, status_code=400)
 
 
 @app.post("/api/game/settings")
@@ -841,6 +916,12 @@ def economy_table(type: str = "Currency"):
 def economy_movers(min_divine: float = 0.05):
     p, economy = _economy()
     return economy.movers(p, min_divine=min_divine)
+
+
+@app.get("/api/economy/flips")
+def economy_flips():
+    p, economy = _economy()
+    return economy.flips(p)
 
 
 @app.get("/api/economy/history")

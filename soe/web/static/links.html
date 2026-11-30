@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Links</title>
+<style>
+* { box-sizing: border-box; }
+body { margin: 0; }
+.wrap { max-width: 900px; margin: 0 auto; padding: 16px; }
+.sub { color: var(--muted); margin: 0 0 12px; }
+.card { margin-bottom: 12px; }
+.form { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1fr) auto; gap: 8px; }
+@media (max-width: 720px) { .form { grid-template-columns: minmax(0, 1fr); } }
+.lnk { display: flex; gap: 10px; align-items: center; padding: 5px 0; border-bottom: 1px solid var(--line); }
+.lnk:last-child { border-bottom: 0; }
+.lnk a { flex: 1; min-width: 0; color: var(--text); text-decoration: none; }
+.lnk a:hover { color: var(--gold-2); }
+.lnk .u { display: block; color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.err { color: var(--bad); min-height: 1.4em; margin: 6px 0 0; }
+.empty { color: var(--muted); }
+</style>
+<link rel="stylesheet" href="/static/soe.css">
+<script>try { const t = localStorage.getItem("soe-theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
+</head>
+<body>
+<div class="wrap">
+  <h1 class="has-icon" style="--icon:url('/api/icon?name=Orb%20of%20Transmutation')" data-pl="Linki">Links</h1>
+  <p class="sub" data-pl="Twoje zapisane wyszukiwania na trade, buildy i inne strony. Wyszukiwanie z wyceny zapiszesz przyciskiem „zapisz link”.">Your saved trade searches, builds and other pages. The price check's “save link” button adds its search here.</p>
+  <div class="card">
+    <h3 id="formTitle"></h3>
+    <form class="form" id="form">
+      <input type="text" id="title" maxlength="80" placeholder="Name" data-pl-ph="Nazwa" aria-label="Name">
+      <input type="text" id="url" maxlength="2000" placeholder="https://" aria-label="Address" spellcheck="false" required>
+      <input type="text" id="group" maxlength="40" list="groups" placeholder="Group (optional)" data-pl-ph="Grupa (opcjonalnie)" aria-label="Group">
+      <button class="btn primary" type="submit" data-pl="Zapisz">Save</button>
+    </form>
+    <datalist id="groups"></datalist>
+    <p class="err" id="err" role="status"></p>
+  </div>
+  <div id="list"></div>
+</div>
+<script>
+let LANG = "en";
+try { LANG = localStorage.getItem("soe-lang") || ((navigator.language || "").toLowerCase().startsWith("pl") ? "pl" : "en"); } catch (e) {}
+function T(en, pl) { return LANG === "pl" ? pl : en; }
+if (LANG === "pl") {
+  document.querySelectorAll("[data-pl]").forEach(el => { el.textContent = el.dataset.pl; });
+  document.querySelectorAll("[data-pl-ph]").forEach(el => { el.placeholder = el.dataset.plPh; });
+}
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+let links = [], defaults = [], editing = null;
+
+async function api(path, body) {
+  const r = await fetch(path, {method: body ? "POST" : "GET", headers: {"Content-Type": "application/json", "X-SOE-Lang": LANG},
+    body: body ? JSON.stringify(body) : undefined});
+  return r.json();
+}
+const row = (l, own) => `<div class="lnk"><a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.title)}<span class="u">${esc(l.url)}</span></a>
+  ${own ? `<button class="btn small" data-edit="${esc(l.id)}">${T("Edit", "Zmień")}</button><button class="btn small" data-del="${esc(l.id)}">${T("Remove", "Usuń")}</button>` : ""}</div>`;
+
+function render() {
+  $("formTitle").textContent = editing ? T("Change a link", "Zmień link") : T("Add a link", "Dodaj link");
+  const groups = [...new Set(links.map(l => l.group || ""))].sort((a, b) => (a === "") - (b === "") || a.localeCompare(b));
+  $("groups").innerHTML = groups.filter(Boolean).map(g => `<option value="${esc(g)}">`).join("");
+  let h = groups.map(g => `<div class="card"><h3>${esc(g || T("My links", "Moje linki"))}</h3>${links.filter(l => (l.group || "") === g).map(l => row(l, true)).join("")}</div>`).join("");
+  if (!links.length) h = `<div class="card"><h3>${T("My links", "Moje linki")}</h3><div class="empty">${T("Nothing saved yet.", "Jeszcze nic nie zapisano.")}</div></div>`;
+  h += `<div class="card"><h3>${T("Useful pages", "Przydatne strony")}</h3>${defaults.map(l => row(l, false)).join("")}</div>`;
+  $("list").innerHTML = h;
+}
+async function load() {
+  const r = await api("/api/links");
+  links = r.links; defaults = r.defaults;
+  render();
+}
+$("form").onsubmit = async e => {
+  e.preventDefault();
+  const r = await api("/api/links", {id: editing, title: $("title").value, url: $("url").value, group: $("group").value});
+  $("err").textContent = r.error || "";
+  if (r.error) return;
+  editing = null;
+  $("form").reset();
+  load();
+};
+$("list").addEventListener("click", async e => {
+  const ed = e.target.closest("[data-edit]"), del = e.target.closest("[data-del]");
+  if (ed) {
+    const l = links.find(x => x.id === ed.dataset.edit);
+    editing = l.id;
+    $("title").value = l.title; $("url").value = l.url; $("group").value = l.group || "";
+    render();
+    $("title").focus();
+  } else if (del) {
+    await api(`/api/links/${encodeURIComponent(del.dataset.del)}/delete`, {});
+    if (editing === del.dataset.del) { editing = null; $("form").reset(); }
+    load();
+  }
+});
+load();
+</script>
+</body>
+</html>

@@ -60,7 +60,7 @@ a { color: #7fa9de; }
     <label class="muted"><input type="checkbox" id="liquid" checked> <span data-pl="tylko z obrotem">only what trades</span></label>
   </div>
   <div id="view"></div>
-  <p class="muted" style="margin-top:12px"><span data-pl="Ceny z">Prices from</span> <a href="https://poe.ninja/poe2/economy" target="_blank" rel="noopener">poe.ninja</a>. <span data-pl="Zmiana = ostatnie 7 dni. Unikaty to ceny wystawione, nie sprzedane.">Change = last 7 days. Uniques are asking prices, not sales.</span></p>
+  <p class="muted" style="margin-top:12px"><span data-pl="Ceny z giełdy walut GGG (prawdziwe transakcje) i z">Prices from GGG's currency exchange (real trades) and</span> <a href="https://poe.ninja/poe2/economy" target="_blank" rel="noopener">poe.ninja</a>. <span data-pl="Zmiana bez podanego okresu = 7 dni z poe.ninja. Unikaty to ceny wystawione, nie sprzedane.">A change without a time = 7 days on poe.ninja. Uniques are asking prices, not sales.</span></p>
 </div>
 <script>
 let LANG = "en";
@@ -72,7 +72,7 @@ if (LANG === "pl") {
 }
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
-let mode = "movers", rows = [], movers = null, sortKey = "divine", sortDir = -1;
+let mode = "movers", rows = [], movers = null, flips = null, sortKey = "divine", sortDir = -1;
 
 async function api(path) { const r = await fetch(path, {headers: {"X-SOE-Lang": LANG}}); return r.json(); }
 
@@ -85,7 +85,20 @@ function spark(data, w = 70, h = 20) {
   const col = ys[ys.length - 1] >= ys[0] ? "var(--good)" : "var(--bad)";
   return `<svg class="sp" viewBox="0 0 ${w} ${h}" style="width:${w}px;height:${h}px"><polyline fill="none" stroke="${col}" stroke-width="1.5" points="${d}"/></svg>`;
 }
-function chg(v) { return v == null ? `<span class="muted">–</span>` : `<span class="${v > 0 ? "up" : v < 0 ? "down" : ""}">${v > 0 ? "+" : ""}${v.toFixed(1)}%</span>`; }
+// GGG's rows say how long their change covers (it grows to 7 days); poe.ninja's is always 7 days
+function chg(v, span) {
+  if (v == null) return `<span class="muted">–</span>`;
+  const time = span == null ? "" : ` <span class="muted">${span >= 48 ? Math.round(span / 24) + " " + T("d", "dni") : span + " h"}</span>`;
+  return `<span class="${v > 0 ? "up" : v < 0 ? "down" : ""}">${v > 0 ? "+" : ""}${v.toFixed(1)}%</span>${time}`;
+}
+const amount = v => v >= 100 ? Math.round(v).toLocaleString() : v >= 1 ? v.toFixed(2) : v.toPrecision(2);
+function flipsHtml(list) {
+  return `<div class="tbl"><table><tr><th></th><th>${T("Item", "Item")}</th><th>${T("Cheaper, paid in", "Taniej, płacąc w")}</th><th>${T("Dearer, paid in", "Drożej, płacąc w")}</th><th>${T("Gap", "Różnica")}</th><th>${T("Traded in 6 h (smaller market)", "Obrót w 6 h (mniejszy rynek)")}</th></tr>
+    ${list.map(r => `<tr><td><img src="${esc(r.image)}" alt="" loading="lazy"></td><td><div class="nm r-Currency">${esc(r.name)}</div><div class="bs">${esc(r.text)}</div></td>
+      <td>${amount(r.buy_price)} × ${esc(r.buy)}<div class="bs">${r.buy_items} ${T("items in 6 h", "szt. w 6 h")}</div></td><td>${amount(r.sell_price)} × ${esc(r.sell)}<div class="bs">${r.sell_items} ${T("items in 6 h", "szt. w 6 h")}</div></td><td class="n up">${r.gap.toFixed(1)}%</td>
+      <td class="n">${Math.round(r.turnover).toLocaleString()} div</td></tr>`).join("") ||
+      `<tr><td colspan="6" class="empty">${T("No clear price gaps right now (or not enough exchange history yet).", "Teraz brak wyraźnych różnic cen (albo za mało historii giełdy).")}</td></tr>`}</table></div>`;
+}
 function trade(r) { if (r.unit === "traded") return `${Math.round(r.volume).toLocaleString()} <span class="muted">${T("traded / day", "wymienione / dzień")}</span>`;
   return r.volume != null ? `${Math.round(r.volume)} <span class="muted">div/d</span>` : r.listings != null ? `${r.listings} <span class="muted">${T("listed", "ofert")}</span>` : "–"; }
 
@@ -93,11 +106,11 @@ function rowHtml(r) {
   return `<tr class="r ${r.liquid ? "" : "thin"}" data-name="${esc(r.name)}">
     <td>${r.image ? `<img src="${esc(r.image)}" alt="" loading="lazy">` : ""}</td>
     <td><div class="nm ${r.type && r.type.startsWith("Unique") ? "r-Unique" : "r-Currency"}">${esc(r.name)}</div>${r.base ? `<div class="bs">${esc(r.base)}</div>` : ""}</td>
-    <td class="n">${esc(r.text)}</td><td class="n">${chg(r.change)}</td><td>${spark(r.spark || [])}</td><td class="n">${trade(r)}</td></tr>`;
+    <td class="n">${esc(r.text)}</td><td class="n">${chg(r.change, r.span)}</td><td>${spark(r.spark || [])}</td><td class="n">${trade(r)}</td></tr>`;
 }
 function tableHtml(list, sortable) {
   const th = (k, en, pl) => `<th ${sortable ? `data-sort="${k}"` : ""}>${T(en, pl)}${sortable && sortKey === k ? (sortDir < 0 ? " ▾" : " ▴") : ""}</th>`;
-  return `<div class="tbl"><table><tr><th></th>${th("name", "Item", "Item")}${th("divine", "Price", "Cena")}${th("change", "7 days", "7 dni")}<th></th>${th("trade", "Trades", "Obrót")}</tr>
+  return `<div class="tbl"><table><tr><th></th>${th("name", "Item", "Item")}${th("divine", "Price", "Cena")}${th("change", "Change", "Zmiana")}<th></th>${th("trade", "Trades", "Obrót")}</tr>
     ${list.map(rowHtml).join("") || `<tr><td colspan="6" class="empty">${T("Nothing here.", "Nic tu nie ma.")}</td></tr>`}</table></div>`;
 }
 
@@ -107,7 +120,7 @@ function filtered(list) {
 }
 
 function render() {
-  $("tabs").innerHTML = [["movers", "What moves", "Co się rusza"], ["table", "Categories", "Kategorie"]]
+  $("tabs").innerHTML = [["movers", "What moves", "Co się rusza"], ["flips", "Price gaps (flipping)", "Różnice cen (flipowanie)"], ["table", "Categories", "Kategorie"]]
     .map(([k, en, pl]) => `<button data-mode="${k}" class="${k === mode ? "on" : ""}">${T(en, pl)}</button>`).join("");
   $("cat").hidden = mode !== "table";
   if (mode === "movers") {
@@ -115,6 +128,10 @@ function render() {
     $("view").innerHTML = `<p class="muted">${esc(movers.note)}</p><div class="cols">
       <div class="card"><h3>${T("Rising", "Rośnie")}</h3>${tableHtml(filtered(movers.rising), false)}</div>
       <div class="card"><h3>${T("Falling", "Spada")}</h3>${tableHtml(filtered(movers.falling), false)}</div></div>`;
+  } else if (mode === "flips") {
+    if (!flips) { $("view").innerHTML = `<div class="empty">${T("Loading…", "Wczytuję…")}</div>`; return; }
+    const q = $("q").value.trim().toLowerCase();
+    $("view").innerHTML = `<p class="muted">${esc(flips.note)}</p><div class="card">${flipsHtml(flips.rows.filter(r => !q || r.name.toLowerCase().includes(q)))}</div>`;
   } else {
     const val = r => sortKey === "name" ? r.name.toLowerCase() : sortKey === "trade" ? (r.volume ?? r.listings ?? 0) : (r[sortKey] ?? -1e9);
     const list = filtered(rows).slice().sort((a, b) => (val(a) > val(b) ? 1 : val(a) < val(b) ? -1 : 0) * sortDir);
@@ -142,7 +159,11 @@ async function showHistory(name) {
 
 document.addEventListener("click", e => {
   const m = e.target.closest("[data-mode]");
-  if (m) { mode = m.dataset.mode; if (mode === "table" && !rows.length) loadTable(); else render(); return; }
+  if (m) { mode = m.dataset.mode;
+    if (mode === "table" && !rows.length) loadTable(); else render();
+    if (mode === "flips" && !flips) api("/api/economy/flips").then(r => { flips = r; if (mode === "flips") render(); });
+    return;
+  }
   const s = e.target.closest("[data-sort]");
   if (s) { const k = s.dataset.sort; sortDir = sortKey === k ? -sortDir : (k === "name" ? 1 : -1); sortKey = k; render(); return; }
   const r = e.target.closest("tr.r");
@@ -157,7 +178,8 @@ $("liquid").onchange = render;
   $("cat").innerHTML = c.categories.map(x => `<option value="${esc(x.type)}">${esc(x.label)}</option>`).join("");
   const st = c.status || {};
   $("sub").textContent = `${T("League", "Liga")}: ${c.league}` + (st.divine_in_exalted ? ` · 1 div = ${Math.round(st.divine_in_exalted)} ex` : "") +
-    (st.divine_in_chaos ? ` · ${Math.round(st.divine_in_chaos)} chaos` : "");
+    (st.divine_in_chaos ? ` · ${Math.round(st.divine_in_chaos)} chaos` : "") +
+    (st.ninja_blocked ? ` · ${T("poe.ninja is not answering: its prices (uniques) are the last saved copy", "poe.ninja nie odpowiada: ceny od nich (unikaty) to ostatnia zapisana kopia")}` : "");
   render();
   movers = await api("/api/economy/movers");
   render();

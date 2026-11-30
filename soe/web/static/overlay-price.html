@@ -62,6 +62,20 @@ td { padding: 1px 0; } td.n { text-align: right; font-family: var(--mono); font-
   padding: 0 5px; color: var(--text); }
 .spin { color: var(--muted); padding: 18px 4px; text-align: center; }
 .row { display: flex; gap: 8px; align-items: center; justify-content: space-between; }
+.filters { max-height: 260px; overflow-y: auto; padding-right: 10px; }
+.frow { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; gap: 6px; align-items: center; padding: 2px 0; font-size: 12px; }
+.frow.off { opacity: .5; }
+.frow input { margin: 0; }
+.step { display: inline-flex; align-items: center; gap: 2px; font-family: var(--mono); font-size: 12px; }
+.step b { min-width: 42px; text-align: center; font-weight: 500; }
+.step button, .act-btn { background: var(--panel-2); color: var(--text); border: 1px solid var(--line-2); border-radius: 3px;
+  cursor: pointer; font: inherit; padding: 1px 7px; }
+.step button:hover, .act-btn:hover { color: var(--gold-2); border-color: var(--gold); }
+.act-btn { padding: 4px 12px; }
+.bar button.on { color: var(--gold-2); background: rgba(200,170,110,.16); }
+.star { background: none; border: 0; padding: 0 4px 0 0; cursor: pointer; color: var(--muted); font-size: 13px; line-height: 1; }
+.star.on { color: var(--gold-2); }
+.chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
 .chip { font-size: 11px; padding: 0 6px; border: 1px solid var(--line-2); border-radius: 10px; color: var(--muted); }
 </style>
 <link rel="stylesheet" href="/static/soe.css">
@@ -70,6 +84,7 @@ td { padding: 1px 0; } td.n { text-align: right; font-family: var(--mono); font-
 <div class="box">
   <div class="bar pywebview-drag-region">
     <span class="title" data-pl="Wycena">Price check</span>
+    <button id="btnPin" title="Pin: keep it open and in place" data-pl-title="Przypnij: nie zamykaj i nie przesuwaj">📌</button>
     <button id="btnList" title="List mode: rewards side by side (Ritual, runes)" data-pl-title="Tryb listy: nagrody obok siebie (Ritual, runy)">☰</button>
     <button id="btnHub" title="Open the main window" data-pl-title="Otwórz główne okno">⌂</button>
     <button id="btnClose" title="Close (Esc)" data-pl-title="Zamknij (Esc)">✕</button>
@@ -117,18 +132,21 @@ function renderPrice(p) {
   else h += `<span class="big flat">${T("not listed", "brak ofert")}</span>`;
   if (p.qty > 1) h += `<span class="each">${esc(p.qty)} × ${esc(p.each_text)}</span>`;
   h += `</div><div class="src">`;
-  if (p.source === "poe.ninja") {
-    h += `poe.ninja · ${esc(p.league)}`;
+  if (p.source !== "trade") {
+    h += `${p.source === "GGG exchange" ? T("GGG currency exchange, real trades", "wymiana walut GGG, prawdziwe transakcje") : esc(p.source)} · ${esc(p.league)}`;
   } else {
     const n = p.found || 0;
     h += `${T("trade", "trade")} · ${esc(p.league)} · ${n} ${T(n === 1 ? "listing" : "listings", "ofert")}`;
     if (p.min_text && p.max_text && p.min_text !== p.max_text) h += ` · ${T("cheapest", "najtańsze")} ${esc(p.min_text)} – ${esc(p.max_text)}`;
     if (p.dps) h += ` · pDPS ${Math.round(p.dps.pdps)} · eDPS ${Math.round(p.dps.edps)}`;
     if (p.searched != null) h += ` · ${T("searched by", "szukane po")} ${p.searched} ${T("mods", "modach")}`;
+    if (p.custom) h += ` · ${T("your filters", "Twoje filtry")}`;
     if (p.loosened) h += ` · ${T("looser search (nothing listed at 85%)", "luźniejsze wyszukiwanie (nic przy 85%)")}`;
-    if (p.link) h += ` · <a href="#" data-link="${esc(p.link)}">${T("open on trade", "otwórz na trade")}</a>`;
+    if (p.link) h += ` · <a href="#" data-link="${esc(p.link)}">${T("open on trade", "otwórz na trade")}</a> · <a href="#" data-save="${esc(p.link)}">${T("save link", "zapisz link")}</a>`;
   }
   h += `</div>`;
+  if (p.listings && p.listings.length)
+    h += `<div class="chips">${p.listings.slice(0, 8).map(l => `<span class="chip" title="${l.ilvl ? "ilvl " + l.ilvl : ""}">${esc(l.price)}</span>`).join("")}</div>`;
   if (p.unknown_mods && p.unknown_mods.length)
     h += `<div class="warn">${esc(T("Not searched (trade does not know them): ", "Pominięte (trade ich nie zna): ") + p.unknown_mods.join("; "))}</div>`;
   if (p.source === "trade" && p.found && p.listings && p.listings.length && !p.text)
@@ -161,14 +179,74 @@ function renderBuild(b) {
   return h + `</div>`;
 }
 
+// ---- filter panel: mouse only, because the overlay never takes the keyboard from the game
+let cur = null, search = null, filtersOpen = false;
+function startSearch(o) {
+  return o ? {use_base: o.use_base, need: o.need, rows: o.rows.map((r, i) => ({i, on: r.on, min: r.min}))} : null;
+}
+const statOn = () => search.rows.filter(r => r.on && cur.options.rows[r.i].source !== "dps").length;
+function stepOf(v) { const a = Math.abs(v || 0); return a >= 100 ? 5 : a >= 10 ? 1 : a >= 3 ? 0.5 : 0.1; }
+const num = v => v == null ? T("any", "dowolne") : String(Math.round(v * 10) / 10);
+
+function renderFilters() {
+  const o = cur && cur.options;
+  if (!o || !search) return "";
+  if (!filtersOpen) return `<div class="sec"><button class="act-btn" data-f="open">${T("Change the search", "Zmień wyszukiwanie")}</button></div>`;
+  let h = `<div class="sec"><h4>${T("Search filters", "Filtry wyszukiwania")}</h4><div class="filters">`;
+  if (o.base && cur.item.rarity !== "Unique")
+    h += `<label class="frow ${search.use_base ? "" : "off"}"><input type="checkbox" data-f="base" ${search.use_base ? "checked" : ""}><span>${T("Only this base:", "Tylko ta baza:")} ${esc(o.base)}</span><span></span></label>`;
+  for (const r of search.rows) {
+    const src = o.rows[r.i];
+    h += `<div class="frow ${r.on ? "" : "off"}"><input type="checkbox" data-f="row" data-i="${r.i}" ${r.on ? "checked" : ""}>
+      <span>${esc(src.text)}${["explicit", "dps"].includes(src.source) ? "" : ` <span class="src">${esc(src.source)}</span>`}</span>
+      ${src.value == null ? "<span></span>" : `<span class="step"><button data-f="dec" data-i="${r.i}">−</button><b title="${T("minimum", "minimum")}">${num(r.min)}</b><button data-f="inc" data-i="${r.i}">+</button></span>`}</div>`;
+  }
+  h += `</div>`;
+  const n = statOn();
+  if (n > 1) h += `<div class="frow"><span></span><span>${T("Mods that must match", "Ile modów musi pasować")}</span><span class="step"><button data-f="needdec">−</button><b>${Math.min(search.need, n)}/${n}</b><button data-f="needinc">+</button></span></div>`;
+  return h + `<div class="row" style="margin-top:6px"><button class="act-btn" data-f="reset">${T("Reset", "Przywróć")}</button>
+    <button class="act-btn" data-f="go" style="color:var(--gold-2);border-color:var(--gold)">${T("Search", "Szukaj")}</button></div></div>`;
+}
+
+function onFilter(el) {
+  const r = el.dataset.i != null ? search.rows[Number(el.dataset.i)] : null;
+  const f = el.dataset.f;
+  if (f === "open") filtersOpen = true;
+  else if (f === "base") search.use_base = !search.use_base;
+  else if (f === "row") r.on = !r.on;
+  else if (f === "inc" || f === "dec") {
+    const at = r.min ?? cur.options.rows[r.i].value;
+    const next = Math.round((at + stepOf(at) * (f === "inc" ? 1 : -1)) * 10) / 10;
+    r.min = next <= 0 ? null : next;  // below zero: any value
+    r.on = true;
+  }
+  else if (f === "needdec" || f === "needinc") {
+    const n = statOn();
+    search.need = Math.max(1, Math.min(n, Math.min(search.need, n) + (f === "needinc" ? 1 : -1)));
+  }
+  else if (f === "reset") search = startSearch(cur.options);
+  else if (f === "go") {
+    const body = {text: cur.raw, search: {use_base: search.use_base, need: search.need,
+      rows: search.rows.filter(x => x.on).map(x => ({i: x.i, min: x.min}))}};
+    show(post("/api/pricecheck", body), true);
+    return;
+  }
+  const box = out.querySelector(".filters"), top = box ? box.scrollTop : 0;
+  render(cur);
+  const box2 = out.querySelector(".filters");
+  if (box2) box2.scrollTop = top;
+}
+
 function renderMods(item) {
   if (!item.mods || !item.mods.length) return "";
   let h = `<div class="sec mods"><h4>${T("Mods", "Mody")}</h4>`;
-  for (const m of item.mods) {
+  item.mods.forEach((m, mi) => {
     const tag = m.source !== "explicit" ? ` <span class="tier">${esc(m.source)}</span>` : "";
-    const tier = m.tier ? `<span class="tier" title="${m.kind === "prefix" ? T("prefix", "prefiks") : m.kind === "suffix" ? T("suffix", "sufiks") : ""}">${m.kind ? (m.kind === "prefix" ? "P " : "S ") : ""}T${m.tier}</span>` : "";
-    h += `<div class="${esc(m.source)}">${esc(m.text)}${tier}${tag}</div>`;
-  }
+    const side = m.kind === "prefix" ? T("prefix", "prefiks") : m.kind === "suffix" ? T("suffix", "sufiks") : "";
+    const tier = m.tier ? `<span class="tier" title="${esc([side, m.tier_text].filter(Boolean).join(": "))}">${m.kind ? (m.kind === "prefix" ? "P " : "S ") : ""}T${m.tier}${m.tiers ? "/" + m.tiers : ""}</span>` : "";
+    const star = `<button class="star ${m.valuable ? "on" : ""}" data-star="${mi}" title="${m.valuable ? T("Valuable (your rule). Click to remove the rule.", "Cenny (Twoja reguła). Kliknij, żeby usunąć regułę.") : T("Mark as valuable from this value up", "Oznacz jako cenny od tej wartości w górę")}">${m.valuable ? "★" : "☆"}</button>`;
+    h += `<div class="${esc(m.source)}">${star}${esc(m.text)}${tier}${tag}</div>`;
+  });
   return h + `</div>`;
 }
 
@@ -217,7 +295,7 @@ function render(res) {
   if (it.unidentified) meta.push(T("unidentified", "niezidentyfikowany"));
   if (meta.length) h += `<div class="base">${meta.join(" · ")}</div>`;
   h += `</div></div>`;
-  h += renderPrice(res.price) + renderBuild(res.build) + renderMods(it) + renderHistory();
+  h += renderPrice(res.price) + renderFilters() + renderBuild(res.build) + renderMods(it) + renderHistory();
   out.innerHTML = h;
   fit();
 }
@@ -238,19 +316,26 @@ async function post(url, body) {
   return r.json();
 }
 
-async function show(promise) {
+let showNo = 0;
+async function show(promise, keepFilters) {
+  const no = ++showNo;  // a slow answer must not replace a newer check
   out.innerHTML = `<div class="spin">${T("Checking the price…", "Sprawdzam cenę…")}</div>`;
   fit();
   try {
     const res = await promise;
+    if (no !== showNo) return;
     if (res.error) {
       out.innerHTML = `<div class="empty err">${esc(res.kind === "not_item" ? T("That is not an item copied from the game.", "To nie jest item skopiowany z gry.") : res.error)}</div>`;
       fit();
       return;
     }
     await loadHistory();
+    if (no !== showNo) return;
+    cur = res;
+    if (!keepFilters) { search = startSearch(res.options); filtersOpen = false; }
     render(res);
   } catch (e) {
+    if (no !== showNo) return;
     out.innerHTML = `<div class="empty err">${esc(T("The app is not responding: ", "Aplikacja nie odpowiada: ") + e)}</div>`;
     fit();
   }
@@ -273,7 +358,33 @@ document.getElementById("btnList").onclick = async () => {
   listMode ? renderList() : showEmpty();
 };
 document.getElementById("btnHub").onclick = () => { const d = desk(); d ? d.open_hub() : window.open("/", "_blank"); };
-out.addEventListener("click", e => {
+let pinned = false;
+document.getElementById("btnPin").onclick = async () => {
+  const d = desk();
+  pinned = !pinned;
+  if (d && d.pin) pinned = await d.pin(pinned);
+  document.getElementById("btnPin").classList.toggle("on", pinned);
+};
+out.addEventListener("click", async e => {
+  const f = e.target.closest("[data-f]");
+  if (f) { onFilter(f); return; }
+  const sv = e.target.closest("[data-save]");
+  if (sv && cur) {
+    e.preventDefault();
+    const it = cur.item;
+    const r = await post("/api/links", {url: sv.dataset.save, title: it.name === it.base ? it.name : `${it.name} (${it.base})`, group: T("Trade searches", "Wyszukiwania trade")});
+    sv.textContent = r.error || T("saved in Links", "zapisano w Linkach");
+    return;
+  }
+  const st = e.target.closest("[data-star]");
+  if (st && cur) {
+    const shown = cur, m = shown.item.mods[Number(st.dataset.star)];
+    const r = await post("/api/pricecheck/rule", {text: m.text});
+    if (r.error) return;
+    m.valuable = r.valuable;
+    if (cur === shown) render(shown);
+    return;
+  }
   const a = e.target.closest("[data-link]");
   if (a) { e.preventDefault(); const d = desk(); d ? d.open_url(a.dataset.link) : window.open(a.dataset.link, "_blank"); return; }
   const h = e.target.closest("[data-hist]");

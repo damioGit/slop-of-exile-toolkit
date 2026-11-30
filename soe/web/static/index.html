@@ -311,6 +311,7 @@ button.basebtn small { display: block; color: var(--muted); font-size: 12px; }
     <button data-tab="filter" data-pl="Filtr">Filter</button>
     <button data-tab="campaign" data-pl="Kampania">Campaign</button>
     <button data-tab="notes" data-pl="Notatki">Notes</button>
+    <button data-tab="links" data-pl="Linki">Links</button>
     <button data-tab="guides" data-pl="Poradniki">Guides</button>
     <button data-tab="hotkeys" data-pl="Skróty">Hotkeys</button>
     <button data-tab="skills" data-pl="Skille">Skills</button>
@@ -1298,6 +1299,10 @@ views.guides = async el => {
   el.innerHTML = `<iframe src="/overlay/guides" title="Guides" style="width:100%;height:calc(100vh - 170px);min-height:620px;border:0;border-radius:6px;background:var(--bg)"></iframe>`;
 };
 
+views.links = async el => {
+  el.innerHTML = `<iframe src="/overlay/links" title="Links" style="width:100%;height:calc(100vh - 170px);min-height:560px;border:0;border-radius:6px;background:var(--bg)"></iframe>`;
+};
+
 views.hotkeys = async el => {
   el.innerHTML = `<iframe src="/overlay/settings" title="Hotkeys" style="width:100%;height:calc(100vh - 170px);min-height:560px;border:0;border-radius:6px;background:var(--bg)"></iframe>`;
 };
@@ -1308,7 +1313,7 @@ const GROUPS = [
   ["build", ["Build", "Build"], ["assistant", "checkup", "overview", "skills", "tree", "plan", "combo", "instill"]],
   ["items", ["Items and crafting", "Itemy i crafting"], ["gear", "upgrade", "craft", "sim", "well", "search"]],
   ["game", ["In game", "W grze"], ["campaign", "regex", "filter", "economy"]],
-  ["toolkit", ["Toolkit", "Toolkit"], ["notes", "guides", "hotkeys"]],
+  ["toolkit", ["Toolkit", "Toolkit"], ["notes", "links", "guides", "hotkeys"]],
 ];
 // every tab and group has a game item as its icon (poe2db art, cached on this computer): /api/ui_icons
 let UI_ICONS = {groups: {}, tabs: {}};

@@ -11,6 +11,7 @@ twice does not hit the site twice.
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 import statistics
 import time
@@ -19,6 +20,7 @@ import urllib.parse
 from soe.i18n import t as _t
 from soe.items.parse import base_type, parse, pob_text, slots_for
 from soe.prices import trade
+from soe.prices.rules import load as load_rules, matches as rule_matches, mod_value
 
 GEAR = ("Normal", "Magic", "Rare", "Unique")
 ROLL = 0.85            # search minimum = 85% of the item's roll
@@ -55,7 +57,7 @@ def _ninja(item: dict, prices) -> dict | None:
         if p:
             qty = item.get("stack") or 1
             each = p["divine"]
-            return {"source": "poe.ninja", "league": prices.league, "name": p["name"], "each_divine": each,
+            return {"source": p.get("source") or "poe.ninja", "league": prices.league, "name": p["name"], "each_divine": each,
                     "qty": qty, "divine": round(each * qty, 4), "text": _fmt(prices, each * qty),
                     "each_text": _fmt(prices, each), "volume": p.get("volume") or p.get("listings")}
     return None
@@ -95,44 +97,130 @@ def weapon_dps(item: dict) -> tuple[float, float]:
     return round(phys * aps, 1), round(ele * aps, 1)
 
 
-def trade_filters(item: dict) -> tuple[list[dict], list[str]]:
-    """Trade stat filters for the explicit mods (and desecrated/fractured), with the mods trade does not know.
-    On weapons the damage mods are left to the DPS filters; local stats use their "(Local)" trade ids."""
+def search_rows(item: dict) -> tuple[list[dict], list[str]]:
+    """Everything the item can be searched by, as rows the player can switch: {"id", "text", "source", "value",
+    "min", "on"}; and the mods the trade site does not know. Weapon DPS are rows too ("pdps", "edps"); the damage
+    mods inside them, implicits, runes and enchants start switched off."""
     ids = trade.stat_ids()
-    filters, unknown = [], []
+    rows, unknown = [], []
     pdps, edps = weapon_dps(item)
-    local = bool(item.get("props", {}).get("type")) or pdps or edps  # weapon / armour: local stats
+    for key, label, v in (("pdps", _t("Physical DPS", "Fizyczne DPS"), pdps),
+                          ("edps", _t("Elemental DPS", "Żywiołowe DPS"), edps)):
+        if v >= 20:
+            rows.append({"id": key, "text": label, "source": "dps", "value": v, "min": int(v * ROLL), "on": True})
+    weapon = bool(pdps or edps)
+    local = bool(item.get("props", {}).get("type")) or weapon  # weapon / armour: local stats
     for m in item["mods"]:
-        if m["source"] in ("implicit", "rune", "enchant"):
-            continue
-        if (pdps or edps) and _DPS_MOD.search(m["text"]):
-            continue
         key = trade._norm(m["text"])
         sid_map = (ids.get(key + " (local)") if local else None) or ids.get(key)
+        side = m["source"] in ("implicit", "rune", "enchant")
+        in_dps = weapon and bool(_DPS_MOD.search(m["text"]))
         if not sid_map:
-            unknown.append(m["text"])
+            if not side and not in_dps:
+                unknown.append(m["text"])
             continue
-        sid = (sid_map.get(m["source"]) or sid_map.get("explicit") or sid_map.get("fractured")
+        src = "augment" if m["source"] == "rune" else m["source"]
+        if side and src not in sid_map:
+            continue  # e.g. an implicit the site only knows as an explicit: another stat
+        sid = (sid_map.get(src) or sid_map.get("explicit") or sid_map.get("fractured")
                or next(iter(sid_map.values())))
-        f: dict = {"id": sid}
-        mn = _scaled_min(m)
-        if mn is not None:
-            f["value"] = {"min": mn}
-        filters.append(f)
-    return filters, unknown
+        rows.append({"id": sid, "text": m["text"], "source": m["source"], "value": mod_value(m["text"]),
+                     "min": _scaled_min(m), "on": not side and not in_dps})
+    return rows, unknown
+
+
+def _default_need(n: int) -> int:
+    # 1-2 mods must match; with more, about 60% of them (similar items, not this exact one)
+    return n if n <= 2 else max(2, -(-n * 6 // 10))
+
+
+def options(item: dict, kb=None) -> dict:
+    """The default search, for the overlay's filter panel."""
+    rows, _ = search_rows(item)
+    n = sum(1 for r in rows if r["on"] and r["source"] != "dps")
+    return {"rows": rows, "base": base_type(item, kb) if _category(item.get("class")) else None,
+            "use_base": _default_use_base(item), "need": _default_need(n)}
+
+
+def apply_search(item: dict, search: dict) -> tuple[list[dict], dict]:
+    """The player's choice from the filter panel -> (filters, choice). Rows are named by their index in
+    `search_rows`, so nothing but this item's own stats can be searched."""
+    rows, _ = search_rows(item)
+    out = []
+    for r in search.get("rows") or []:
+        i = r.get("i")
+        if isinstance(i, bool) or not isinstance(i, int) or not 0 <= i < len(rows):
+            raise ValueError("unknown filter row")
+        mn = r.get("min")
+        if mn is not None and (isinstance(mn, bool) or not isinstance(mn, (int, float))):
+            raise ValueError("a minimum must be a number")
+        out.append((rows[i], mn))
+    filters = [{"id": r["id"], **({"value": {"min": mn}} if mn is not None else {})}
+               for r, mn in out if r["source"] != "dps"]
+    need = search.get("need")
+    need = int(need) if isinstance(need, (int, float)) and not isinstance(need, bool) else len(filters)
+    return filters, {"dps": {r["id"]: mn for r, mn in out if r["source"] == "dps"},
+                     "use_base": bool(search.get("use_base", True)), "need": max(1, min(need, max(1, len(filters))))}
+
+
+def trade_filters(item: dict) -> tuple[list[dict], list[str]]:
+    """Trade stat filters of the default search, with the mods trade does not know."""
+    rows, unknown = search_rows(item)
+    return [{"id": r["id"], **({"value": {"min": r["min"]}} if r["min"] is not None else {})}
+            for r in rows if r["on"] and r["source"] != "dps"], unknown
+
+
+def annotate_tiers(item: dict, kb) -> None:
+    """Fill in each mod's tier, how many tiers there are and this tier's range from the base's mod pool, so plain
+    Ctrl+C is enough. Only when the line fits exactly one mod; a tier the game itself copied is kept."""
+    if kb is None or item["rarity"] not in ("Magic", "Rare") or item.get("unidentified"):
+        return
+    base = base_type(item, kb)
+    if not base or not kb.base(base):
+        return
+    from soe.items.craft import identify, pool_by_group
+
+    groups = pool_by_group(kb, base, 100)  # every tier of the base, so T1 is the best there is
+    for m in item["mods"]:
+        if m["source"] in ("implicit", "rune", "enchant", "desecrated") or m.get("tier"):
+            continue
+        found = identify(m["text"], groups)
+        if len(found) != 1:
+            continue
+        side, grp, tier = found[0]
+        tiers = groups.get((side, grp)) or []
+        if not 1 <= tier <= len(tiers) or " / " in tiers[tier - 1]["text"]:
+            continue  # out of range, or one line of a hybrid mod
+        m.update(tier=tier, tiers=len(tiers), kind=side.lower(), tier_text=tiers[tier - 1]["text"])
+
+
+# Item Class names whose plural hides the trade category's name
+_CLASS_CATEGORY = {"quarterstaves": "weapon.warstaff", "staves": "weapon.staff", "foci": "armour.focus",
+                   "jewels": "jewel"}
 
 
 def _category(item_class: str) -> str | None:
     """Trade category for the game's Item Class ("Body Armours" -> armour.chest)."""
-    c = item_class.lower().rstrip("s")
+    low = (item_class or "").lower().strip()
+    if low in _CLASS_CATEGORY:
+        return _CLASS_CATEGORY[low]
+    c = low.rstrip("s")
+    if not c:
+        return None
     for name, cat in trade.CATEGORY.items():
         n = name.lower()
-        if c == n or c.startswith(n) or n.startswith(c) or (c == "focu" and n == "focus") or                 (c == "stave" and n == "staff"):
+        if c == n or c.startswith(n) or n.startswith(c):
             return cat
     return None
 
 
-def _query(item: dict, kb, filters: list[dict], loose: float = 1.0) -> dict:
+def _default_use_base(item: dict) -> bool:
+    """Rare and magic weapons are searched across their whole class: the base is already inside the DPS, and one
+    base alone leaves a few overpriced listings. Everything else keeps its base (defences, implicits)."""
+    return not (item["rarity"] in ("Magic", "Rare") and weapon_dps(item) != (0, 0) and _category(item.get("class")))
+
+
+def _query(item: dict, kb, filters: list[dict], loose: float = 1.0, choice: dict | None = None) -> dict:
     q: dict = {"status": {"option": "securable"}, "filters": {}}
     if item["rarity"] == "Unique":
         q["name"] = item["name"]
@@ -140,32 +228,29 @@ def _query(item: dict, kb, filters: list[dict], loose: float = 1.0) -> dict:
     else:
         base = base_type(item, kb)
         known = kb.base(base) if (kb is not None and base) else None
-        if base and (kb is None or known):
+        use_base = choice["use_base"] if choice is not None else _default_use_base(item)
+        cat = _category(item.get("class"))
+        # without a known category the base stays: a search across every kind of item would mean nothing
+        if base and (kb is None or known) and (use_base or not cat):
             q["type"] = base
-        elif item.get("class"):
-            cat = _category(item["class"])
-            if cat:
-                q["filters"]["type_filters"] = {"filters": {"category": {"option": cat}}}
+        elif cat:
+            q["filters"]["type_filters"] = {"filters": {"category": {"option": cat}}}
         q["filters"].setdefault("type_filters", {"filters": {}})["filters"]["rarity"] = {"option": "nonunique"}
-    pdps, edps = weapon_dps(item)
-    if pdps or edps:
-        wf = {}
-        if pdps >= 20:
-            wf["pdps"] = {"min": int(pdps * ROLL * loose)}
-        if edps >= 20:
-            wf["edps"] = {"min": int(edps * ROLL * loose)}
-        if wf:
-            q["filters"]["equipment_filters"] = {"filters": wf}
+    if choice is not None:
+        wf = {k: {"min": v} for k, v in choice["dps"].items() if v is not None}
+    else:
+        wf = {k: {"min": int(v * ROLL * loose)} for k, v in zip(("pdps", "edps"), weapon_dps(item)) if v >= 20}
+    if wf:
+        q["filters"]["equipment_filters"] = {"filters": wf}
     if filters:
         n = len(filters)
-        # 1-2 mods must match; with more, about 60% of them (similar items, not this exact one)
-        need = n if n <= 2 else max(2, -(-n * 6 // 10))
+        need = choice["need"] if choice is not None else _default_need(n)
         if loose < 1:
             need = max(1, need - 1)
         group = {"type": "and", "filters": filters} if need >= n else \
             {"type": "count", "value": {"min": need}, "filters": filters}
         q["stats"] = [group]
-    if item["rarity"] != "Unique" and not filters and item.get("ilvl"):
+    if item["rarity"] != "Unique" and not filters and not wf and item.get("ilvl"):
         # a white/magic base without useful mods: price by item level (crafting bases)
         q["filters"].setdefault("type_filters", {"filters": {}})["filters"]["ilvl"] = {"min": item["ilvl"]}
     if item.get("corrupted"):
@@ -173,19 +258,25 @@ def _query(item: dict, kb, filters: list[dict], loose: float = 1.0) -> dict:
     return {"query": q, "sort": {"price": "asc"}}
 
 
-def _trade(item: dict, kb, prices, limit: int = 10) -> dict:
+def _trade(item: dict, kb, prices, limit: int = 10, search: dict | None = None) -> dict:
     filters, unknown = trade_filters(item)
+    choice = None
+    if search is not None:
+        filters, choice = apply_search(item, search)
     league = prices.league
     loose = 1.0
-    for loose in (1.0, 0.8):  # nothing listed: once more with lower minimums and one mod less
+    # nothing listed: once more with lower minimums and one mod less (never behind the player's own filters)
+    for loose in ((1.0, 0.8) if choice is None else (1.0,)):
         f2 = [{**f, "value": {"min": round(f["value"]["min"] * loose, 1)}} if f.get("value") else f for f in filters]
-        res = trade._req(f"{trade.API}/search/poe2/{urllib.parse.quote(league)}", _query(item, kb, f2, loose))
+        res = trade._req(f"{trade.API}/search/poe2/{urllib.parse.quote(league)}", 
+                         _query(item, kb, f2, loose, choice))
         if res.get("result") or not (filters or weapon_dps(item) != (0, 0)):
             break
     ids, qid = res.get("result", []), res.get("id")
     link = f"{trade.SITE}/{urllib.parse.quote(league)}/{qid}" if qid else None
     out = {"source": "trade", "league": league, "found": res.get("total", len(ids)), "link": link,
            "searched": len(filters), "unknown_mods": unknown, "listings": [], "loosened": loose < 1,
+           "custom": choice is not None,
            "dps": dict(zip(("pdps", "edps"), weapon_dps(item))) if weapon_dps(item) != (0, 0) else None}
     if not ids:
         return out
@@ -249,8 +340,9 @@ def build_impact(item: dict, session) -> dict | None:
     return best
 
 
-def check(text: str, session=None, prices=None, use_trade: bool = True, lock=None) -> dict:
-    """Price (and build impact) for one copied item."""
+def check(text: str, session=None, prices=None, use_trade: bool = True, lock=None, search: dict | None = None) -> dict:
+    """Price (and build impact) for one copied item. `search` = the player's own filters (see `apply_search`):
+    then the price always comes from the trade site."""
     from soe.prices import default_prices
 
     item = parse(text)
@@ -262,16 +354,18 @@ def check(text: str, session=None, prices=None, use_trade: bool = True, lock=Non
             kb = KB()
         except Exception:
             kb = None
-    key = _key(text)
+    if search is not None and item["rarity"] not in GEAR:
+        raise ValueError("only gear can be searched with filters")
+    key = _key(text + (json.dumps(search, sort_keys=True) if search is not None else ""))
     hit = _CACHE.get(key)
     price = None
     if hit and time.time() - hit[0] < CACHE_TTL:
         price = hit[1]
     else:
-        price = _ninja(item, prices)
+        price = _ninja(item, prices) if search is None else None
         if price is None and use_trade and item["rarity"] in GEAR:
             try:
-                price = _trade(item, kb, prices)
+                price = _trade(item, kb, prices, search=search)
             except trade.TradeError as e:
                 price = {"source": "trade", "error": str(e)}
         if price is None:
@@ -284,7 +378,21 @@ def check(text: str, session=None, prices=None, use_trade: bool = True, lock=Non
             impact = build_impact(item, session)
     else:
         impact = build_impact(item, session)
-    res = {"item": item, "price": price, "build": impact, "checked_at": int(time.time()), "raw": text}
+    try:
+        annotate_tiers(item, kb)
+    except Exception:  # tiers are a nicety: the price must show without them
+        pass
+    rules = load_rules()
+    for m in item["mods"]:
+        m["valuable"] = rule_matches(m["text"], rules)
+    opts = None
+    if use_trade and item["rarity"] in GEAR:
+        try:
+            opts = options(item, kb)
+        except trade.TradeError:
+            pass  # the list of stats could not be fetched
+    res = {"item": item, "price": price, "build": impact, "checked_at": int(time.time()), "raw": text,
+           "options": opts}
     # the same item again moves to the top instead of filling the history
     HISTORY[:] = [h for h in HISTORY if h["raw"] != text]
     HISTORY.insert(0, {"name": item["name"], "base": item["base"], "rarity": item["rarity"],

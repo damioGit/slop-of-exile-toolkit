@@ -66,6 +66,15 @@ label.chk { display: flex; gap: 8px; align-items: center; padding: 4px 0; }
   </div>
 
   <button class="btn primary" id="save" data-pl="Zapisz">Save</button><span class="msg" id="msg"></span>
+
+  <div class="card" style="margin-top:16px">
+    <h3 data-pl="Kopia ustawień">Settings backup</h3>
+    <p class="sub" data-pl="Jeden plik ze skrótami, kołem, wzorcami, notatkami, linkami, regułami cennych modów, ustawieniami filtra i runami. Przywrócenie zastępuje obecne ustawienia; toolkit najpierw zapisuje je w data/user/backups.">One file with your hotkeys, wheel, patterns, notes, links, valuable mod rules, filter settings and runs. Restoring replaces the current settings; the toolkit saves them to data/user/backups first.</p>
+    <a class="btn" href="/api/backup" download data-pl="Pobierz kopię" style="text-decoration:none">Download a backup</a>
+    <button class="btn" id="restore" data-pl="Przywróć z pliku…">Restore from a file…</button>
+    <input type="file" id="restoreFile" accept=".json,application/json" hidden>
+    <span class="msg" id="msg2" role="status"></span>
+  </div>
 </div>
 <script>
 let LANG = "en";
@@ -159,6 +168,23 @@ $("save").onclick = async () => {
   if (d && d.reload_settings) { const res = await d.reload_settings(); note += res === "ok" ? " " + T("The new keys work now.", "Nowe klawisze już działają.") : " " + res; }
   else note += " " + T("The desktop app picks them up on its next start.", "Aplikacja desktopowa weźmie je przy następnym starcie.");
   $("msg").className = "msg ok"; $("msg").textContent = note;
+};
+$("restore").onclick = () => $("restoreFile").click();
+$("restoreFile").onchange = async () => {
+  const f = $("restoreFile").files[0];
+  $("restoreFile").value = "";
+  if (!f) return;
+  const say = (cls, text) => { $("msg2").className = "msg " + cls; $("msg2").textContent = text; };
+  let data;
+  try { data = JSON.parse(await f.text()); if (!data || typeof data !== "object" || Array.isArray(data)) throw 0; }
+  catch (e) { say("err", T("This file is not a settings backup.", "Ten plik nie jest kopią ustawień.")); return; }
+  const r = await fetch("/api/backup/restore", {method: "POST", headers: {"Content-Type": "application/json", "X-SOE-Lang": LANG}, body: JSON.stringify(data)});
+  const j = await r.json();
+  if (j.error) { say("err", j.error); return; }
+  await load();
+  const d = desk();
+  if (d && d.reload_settings) await d.reload_settings();
+  say("ok", T("Restored. The previous settings are in ", "Przywrócono. Poprzednie ustawienia są w ") + j.safety);
 };
 load();
 </script>

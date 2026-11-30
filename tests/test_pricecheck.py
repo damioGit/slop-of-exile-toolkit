@@ -113,3 +113,89 @@ def test_weapon_uses_dps_filters(monkeypatch):
     wf = q["filters"]["equipment_filters"]["filters"]
     assert wf["pdps"]["min"] == int(pdps * pc.ROLL) and wf["edps"]["min"] == int(edps * pc.ROLL)
     assert q["stats"][0]["type"] == "count" and q["stats"][0]["value"]["min"] == 2
+
+
+def _spear_ids():
+    return {"leeches #% of physical damage as life": {"explicit": "explicit.leech"},
+            "#% increased physical damage": {"explicit": "explicit.phys", "augment": "rune.phys"},
+            "companions have #% increased attack speed": {"explicit": "explicit.comp"},
+            "#% increased stun duration": {"explicit": "explicit.stun"}}
+
+
+def test_own_filters(monkeypatch):
+    import pytest
+    from soe.items.parse import parse
+
+    pc._CACHE.clear()
+    monkeypatch.setattr(pc.trade, "stat_ids", _spear_ids)
+    it = parse(SPEAR)
+    rows = pc.options(it)["rows"]
+    by_text = {r["text"]: i for i, r in enumerate(rows)}
+    assert [r["id"] for r in rows[:2]] == ["pdps", "edps"] and rows[0]["on"]
+    rune = rows[by_text["18% increased Physical Damage"]]
+    assert rune["id"] == "rune.phys" and not rune["on"]               # runes can be searched, but start off
+    assert not rows[by_text["114% increased Physical Damage"]]["on"]  # already inside the DPS
+
+    calls = []
+
+    def fake(url, body=None, tries=3):
+        calls.append(body)
+        return {"id": "Q", "result": [], "total": 0}
+
+    monkeypatch.setattr(pc.trade, "_req", fake)
+    search = {"use_base": False, "need": 1, "rows": [
+        {"i": 0, "min": 300}, {"i": by_text["Leeches 7.04% of Physical Damage as Life"], "min": 6.5},
+        {"i": by_text["23% increased Stun Duration"], "min": None}]}
+    p = pc.check(SPEAR, prices=FakePrices(), search=search)["price"]
+    assert len(calls) == 1 and p["custom"] and not p["loosened"]  # the player's filters are never loosened
+    q = calls[0]["query"]
+    assert q["filters"]["type_filters"]["filters"]["category"] == {"option": "weapon.spear"}
+    assert "type" not in q and q["filters"]["equipment_filters"]["filters"] == {"pdps": {"min": 300}}
+    assert q["stats"] == [{"type": "count", "value": {"min": 1},
+                           "filters": [{"id": "explicit.leech", "value": {"min": 6.5}}, {"id": "explicit.stun"}]}]
+    for bad in ([{"i": 99}], [{"i": -1}], [{"i": "0"}], [{"i": True}], [{"i": 0, "min": "300"}]):
+        with pytest.raises(ValueError):
+            pc.apply_search(it, {"rows": bad})
+    with pytest.raises(ValueError):
+        pc.check(CURRENCY, prices=FakePrices(), search=search)
+
+
+def test_categories_and_bases(monkeypatch):
+    from soe.items.parse import parse
+
+    for cls, cat in {"Spears": "weapon.spear", "Quarterstaves": "weapon.warstaff", "Staves": "weapon.staff",
+                     "Foci": "armour.focus", "Jewels": "jewel", "Body Armours": "armour.chest",
+                     "Crossbows": "weapon.crossbow", "Bows": "weapon.bow"}.items():
+        assert pc._category(cls) == cat
+    assert pc._category(None) is None and pc._category("Something New") is None
+    spear, ring = parse(SPEAR), parse(RING)
+    assert "type" not in pc._query(spear, None, [])["query"]  # a rare weapon: every base of its class
+    assert pc._query(ring, None, [])["query"]["type"] == "Sapphire Ring"
+    spear["class"] = "Something New"  # unknown class: never search every item in the game
+    q = pc._query(spear, None, [], choice={"use_base": False, "need": 1, "dps": {}})["query"]
+    assert q["type"] == "Guardian Spear"
+
+
+def test_tiers_from_the_pool(kb_path):
+    from soe.items.parse import parse
+    from soe.kb.query import KB
+
+    it = parse(SPEAR)
+    pc.annotate_tiers(it, KB(kb_path))
+    m = {x["text"]: x for x in it["mods"]}
+    leech = m["Leeches 7.04% of Physical Damage as Life"]
+    assert 1 < leech["tier"] <= leech["tiers"] and leech["kind"] == "suffix" and "(7-7.9)" in leech["tier_text"]
+    assert m["18% increased Physical Damage"]["tier"] is None  # a rune has no tier
+
+
+def test_valuable_rules(tmp_path, monkeypatch):
+    from soe.prices import rules
+
+    monkeypatch.setenv("SOE_PRICE_RULES", str(tmp_path / "r.json"))
+    rules.toggle("30% increased Movement Speed")
+    assert rules.matches("35% increased Movement Speed") and not rules.matches("25% increased Movement Speed")
+    assert not rules.matches("35% increased Attack Speed")
+    rules.toggle("25% increased Movement Speed")  # a lower roll moves the limit down
+    assert rules.matches("25% increased Movement Speed")
+    rules.toggle("35% increased Movement Speed")  # a roll that already counts removes the rule
+    assert rules.load() == {}

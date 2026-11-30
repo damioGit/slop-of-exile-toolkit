@@ -44,7 +44,7 @@ body { font: 13px/1.35 var(--sans); color: var(--text); user-select: none; }
 .foot button { background: none; border: 1px solid var(--line); color: var(--muted); border-radius: 3px; font: inherit;
   padding: 1px 6px; cursor: pointer; }
 .foot button:hover { color: var(--text); border-color: var(--line-2); }
-.up { color: var(--bad); } .down { color: var(--good); }
+.slower { color: var(--bad); } .faster { color: var(--good); }
 .acts { font: 11px var(--mono); color: var(--muted); }
 .acts div { display: flex; justify-content: space-between; gap: 6px; }
 .collapsed .body, .collapsed .foot { display: none; }
@@ -53,6 +53,14 @@ body { font: 13px/1.35 var(--sans); color: var(--text); user-select: none; }
 .full .bar { cursor: default; } .full #btnClose, .full #btnFold { display: none; }
 .settings { display: none; border-top: 1px solid var(--line); padding: 10px; }
 .full .settings { display: grid; gap: 8px; }
+.runs { display: none; border-top: 1px solid var(--line); padding: 10px; }
+.full .runs { display: block; }
+.runs h4 { margin: 0 0 6px; font-size: 13px; color: var(--gold); }
+.runs table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+.runs td { padding: 4px 6px 4px 0; border-top: 1px solid var(--line); vertical-align: top; }
+.runs .sp { color: var(--muted); font-size: 12px; }
+.runs button { background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: 4px; padding: 2px 8px; cursor: pointer; font: inherit; font-size: 12px; }
+.runs button:hover { color: var(--gold-2); border-color: var(--gold); }
 .settings label { display: grid; gap: 3px; font-size: 12px; color: var(--muted); }
 .settings input { background: #0d0b09; color: var(--text); border: 1px solid var(--line); border-radius: 4px; padding: 5px 7px; font: 12px var(--mono); }
 .settings .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
@@ -72,6 +80,7 @@ body { font: 13px/1.35 var(--sans); color: var(--text); user-select: none; }
   <div class="body" id="body"></div>
   <div class="foot"><span id="prog"></span>
     <span><button id="btnRun" data-pl="Nowy run">New run</button></span></div>
+  <div class="runs"><h4 data-pl="Ukończone runy">Finished runs</h4><div id="runs"></div></div>
   <div class="settings">
     <label><span data-pl="Log gry (Client.txt): puste = znajdź sam">Game log (Client.txt): empty = find it</span>
       <input id="logPath" spellcheck="false"></label>
@@ -106,7 +115,10 @@ function fmt(sec) {
   const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), s = sec % 60;
   return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(s).padStart(2, "0");
 }
-function delta(d) { return d == null ? "" : `<span class="${d > 0 ? "up" : "down"}">${d > 0 ? "+" : "−"}${fmt(Math.abs(d))}</span>`; }
+function delta(d) {
+  if (d == null) return "";
+  return Math.abs(d) < 1 ? `<span>±0:00</span>` : `<span class="${d > 0 ? "slower" : "faster"}">${d > 0 ? "+" : "−"}${fmt(Math.abs(d))}</span>`;
+}
 
 function stepHtml(s) {
   return `<div class="step ${s.done ? "done" : ""} ${s.optional ? "opt" : ""}" data-step="${esc(s.id)}">
@@ -144,13 +156,38 @@ function tick() {
   if (!S || !S.timer) { $("timer").innerHTML = ""; return; }
   const tm = S.timer;
   const el = tm.finished ? tm.elapsed : tm.elapsed + (Date.now() - fetchedAt) / 1000;
-  $("timer").innerHTML = `${fmt(el)}${tm.pb ? `<small>PB ${fmt(tm.pb)}</small>` : ""}`;
+  $("timer").innerHTML = `${fmt(el)}${tm.pb ? `<small>${tm.is_pb ? "PB" : T("vs", "vs")} ${fmt(tm.pb)}</small>` : ""}`;
 }
+
+let confirmDel = null, lastFinish;
+async function loadRuns(url, body) {
+  if (!FULL) return;
+  const r = await fetch(url || "/api/game/runs", body ? {method: "POST", headers: {"Content-Type": "application/json", "X-SOE-Lang": LANG}, body: JSON.stringify(body)} : {headers: {"X-SOE-Lang": LANG}});
+  const runs = (await r.json()).runs || [];
+  $("runs").innerHTML = runs.length ? `<table>${runs.map(x => `<tr>
+    <td>${esc(new Date(x.start * 1000).toLocaleDateString())}<div class="sp">${esc([x.character, x.cls].filter(Boolean).join(" · "))}</div></td>
+    <td><b>${fmt(x.finish)}</b> ${delta(x.delta)}${x.best ? ` <span class="sp">PB</span>` : ""}
+      <details><summary class="sp">${T("Acts", "Akty")}</summary>${x.acts.map(a => `<div class="sp">${esc(a.name)}: ${fmt(a.at)} ${delta(a.delta)}</div>`).join("")}</details></td>
+    <td style="text-align:right">${x.compared ? `<span class="sp">${T("compared with", "porównanie z tym")}</span>` : `<button data-cmp="${x.start}">${T("Compare", "Porównaj")}</button>`}
+      <button data-del="${x.start}">${confirmDel === x.start ? T("Really remove?", "Na pewno usunąć?") : T("Remove", "Usuń")}</button></td></tr>`).join("")}</table>` :
+    `<div class="act">${T("No finished runs yet. A run ends in the endgame town.", "Jeszcze brak ukończonych runów. Run kończy się w mieście endgame'u.")}</div>`;
+}
+$("runs").addEventListener("click", e => {
+  const c = e.target.closest("[data-cmp]"), d = e.target.closest("[data-del]");
+  if (c) { confirmDel = null; loadRuns("/api/game/runs", {compare: Number(c.dataset.cmp)}); }
+  else if (d) {
+    const id = Number(d.dataset.del);
+    if (confirmDel === id) { confirmDel = null; loadRuns("/api/game/runs", {delete: id}); }
+    else { confirmDel = id; loadRuns(); }
+  }
+});
 
 async function load() {
   try {
     const r = await fetch("/api/game/state?ahead=" + (FULL ? 10 : 3), {headers: {"X-SOE-Lang": LANG}});
     S = await r.json(); fetchedAt = Date.now();
+    const fin = !!(S.timer && S.timer.finished);
+    if (fin !== lastFinish) { lastFinish = fin; loadRuns(); }
     const key = JSON.stringify([S.zone, S.steps, S.next, S.timer && S.timer.acts, S.log.found, S.character, S.progress]);
     if (key !== lastKey) { lastKey = key; render(); renderSettings(); } else tick();
   } catch (e) { $("zname").textContent = T("The app is not responding", "Aplikacja nie odpowiada"); }

@@ -6,6 +6,7 @@
   also be ticked by hand
 - the speedrun timer starts when a new character enters The Riverbank (area level 1), splits when you first enter
   each zone and each act, and stops in the endgame town; times come from the log, so loading screens count (RTA)
+- finished runs are kept; the timer compares with the best one, or with the run the player picks
 """
 from __future__ import annotations
 
@@ -20,6 +21,7 @@ DATA = Path(__file__).parent / "data"
 ROOT = Path(__file__).resolve().parents[2]
 USER = Path(os.environ.get("SOE_GAME_STATE") or ROOT / "data" / "user" / "campaign.json")
 TOWNS = ("town", "hideout")
+MAX_RUNS = 100
 
 
 def _load(name: str) -> dict:
@@ -93,12 +95,25 @@ class Tracker:
             d = json.loads(self.file.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             d = {}
+        return self._fill(d)
+
+    @staticmethod
+    def _fill(d: dict) -> dict:
         d.setdefault("done", [])        # steps ticked by hand
         d.setdefault("furthest", -1)    # route index reached
         d.setdefault("run", None)       # current speedrun
         d.setdefault("pb", None)        # best finished run
         d.setdefault("character", None)
+        if "runs" not in d:             # finished runs, oldest first (older versions kept only the best one)
+            d["runs"] = [dict(d["pb"])] if d["pb"] else []
+        d.setdefault("compare", None)   # start of the run to compare with (None = the best one)
         return d
+
+    def replace(self, saved: dict) -> None:
+        """Take other saved settings (restoring a backup)."""
+        with self.lock:
+            self.saved = self._fill(dict(saved))
+            self._write()
 
     def _write(self) -> None:
         try:
@@ -145,9 +160,13 @@ class Tracker:
                 changed = True
             if zone == r.finish_zone:
                 run["finish"] = ts - run["start"]
-                pb = self.saved.get("pb")
-                if not pb or run["finish"] < pb["finish"]:
-                    self.saved["pb"] = dict(run)
+                me = self._me()
+                done = {**run, "character": me["name"] if me else None, "cls": me["cls"] if me else None}
+                # the log is read again after a restart: the same run is kept once
+                runs = [x for x in self.saved["runs"] if x["start"] != run["start"]] + [done]
+                best = min(runs, key=lambda x: x["finish"])
+                self.saved["runs"] = [x for x in runs if x is best or x in runs[-MAX_RUNS:]]
+                self.saved["pb"] = dict(best)
                 changed = True
         if changed:
             self._write()
@@ -158,6 +177,43 @@ class Tracker:
             done = self.saved["done"]
             (done.remove(step_id) if step_id in done else done.append(step_id))
             self._write()
+
+    def delete_run(self, start: float) -> None:
+        with self.lock:
+            runs = self.saved["runs"] = [x for x in self.saved["runs"] if x["start"] != start]
+            self.saved["pb"] = dict(min(runs, key=lambda x: x["finish"])) if runs else None
+            if self.saved["compare"] == start:
+                self.saved["compare"] = None
+            self._write()
+
+    def compare_with(self, start: float | None) -> None:
+        with self.lock:
+            self.saved["compare"] = start if any(x["start"] == start for x in self.saved["runs"]) else None
+            self._write()
+
+    def _reference(self) -> dict:
+        """The run the timer compares with: the picked one, else the best one."""
+        pick = self.saved.get("compare")
+        return next((x for x in self.saved["runs"] if x["start"] == pick), None) or self.saved.get("pb") or {}
+
+    def runs_view(self) -> dict:
+        """Finished runs, newest first, with each act's start time and the gap to the compared run."""
+        r = route()
+        with self.lock:
+            ref, pb = self._reference(), self.saved.get("pb") or {}
+            out = []
+            for x in reversed(self.saved["runs"]):
+                acts = []
+                for a in r.speed_acts:
+                    at, base = x["acts"].get(str(a["number"])), (ref.get("acts") or {}).get(str(a["number"]))
+                    if at is not None:
+                        acts.append({"act": a["number"], "name": a["name"], "at": at,
+                                     "delta": at - base if base is not None and x["start"] != ref.get("start") else None})
+                out.append({"start": x["start"], "finish": x["finish"], "acts": acts, "cls": x.get("cls"),
+                            "character": x.get("character"), "best": x["start"] == pb.get("start"),
+                            "compared": x["start"] == ref.get("start"),
+                            "delta": x["finish"] - ref["finish"] if x["start"] != ref.get("start") else None})
+            return {"runs": out}
 
     def reset_run(self) -> None:
         with self.lock:
@@ -182,12 +238,12 @@ class Tracker:
                 here = [r.step_view(s, s["id"] in done_ids) for s in r.steps if s["zoneId"] == zone]
                 after = [s for s in r.steps[i0:] if s["zoneId"] != zone]
                 nxt = [r.step_view(s, s["id"] in done_ids) for s in after[:ahead]]
- # hideouts, maps and zones the route does not know: no steps (the last character's progress would be noise)
+            # hideouts, maps and zones the route does not know: no steps (the last character's progress would be noise)
             run = self.saved.get("run")
             timer = None
             if run:
                 elapsed = run["finish"] if run.get("finish") is not None else max(0.0, now - run["start"])
-                pb = self.saved.get("pb") or {}
+                pb = self._reference()
                 acts = []
                 for a in r.speed_acts:
                     key = str(a["number"])
@@ -196,7 +252,8 @@ class Tracker:
                         acts.append({"act": a["number"], "name": a["name"], "at": run["acts"][key],
                                      "pb": best, "delta": run["acts"][key] - best if best is not None else None})
                 timer = {"elapsed": elapsed, "finished": run.get("finish") is not None, "acts": acts,
-                         "pb": pb.get("finish"), "zones_done": len(run["splits"])}
+                         "pb": pb.get("finish"), "is_pb": pb.get("start") == (self.saved.get("pb") or {}).get("start"),
+                         "zones_done": len(run["splits"])}
             act = r.zone_act.get(zone) if zone else None
             act_name = next((a["name"] for a in r.acts if a["number"] == act), None)
             me = self._me()

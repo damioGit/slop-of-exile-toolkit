@@ -265,6 +265,15 @@ class Api:
             self._desk.heights[name] = h
             if self._desk.is_shown(name):
                 w.resize(self._desk.widths.get(name, PRICE_W), h)
+                if name == "price":  # an opened filter panel must not run off the bottom of the screen
+                    bottom = screen_size()[1] - 8
+                    if w.y + h > bottom:
+                        w.move(w.x, max(0, bottom - h))
+
+    def pin(self, on: bool):
+        """A pinned price overlay stays where it is until it is closed or unpinned."""
+        self._desk.price_pinned = bool(on)
+        return self._desk.price_pinned
 
     def open_hub(self):
         self._desk.show_hub()
@@ -317,6 +326,8 @@ class Desktop:
         self.heights: dict[str, int] = {}
         self.widths: dict[str, int] = {"price": PRICE_W, "regex": REGEX_W, "campaign": CAMPAIGN_W, "wheel": WHEEL_W}
         self.campaign_shown = False
+        self.price_pinned = False
+        self._price_check_no = 0  # only the latest check may hide the price overlay
         self.visible: set[str] = set()  # transient overlays on screen (price, patterns, wheel)
         self.api = Api(self)
         self._busy = threading.Lock()
@@ -337,11 +348,14 @@ class Desktop:
             if not text or "Rarity:" not in text:
                 return
             w = self.windows["price"]
-            x, y = place_near_cursor(PRICE_W, self.heights.get("price", PRICE_H))
-            w.move(x, y)
+            if not (self.price_pinned and "price" in self.visible):
+                x, y = place_near_cursor(PRICE_W, self.heights.get("price", PRICE_H))
+                w.move(x, y)
             w.evaluate_js(f"window.check({json.dumps(text)})")
             self.show_transient("price")
-            threading.Thread(target=self._hide_when_away, args=("price", cursor_pos()), daemon=True).start()
+            self._price_check_no += 1
+            threading.Thread(target=self._hide_when_away, args=(cursor_pos(), self._price_check_no),
+                             daemon=True).start()
         finally:
             self._busy.release()
 
@@ -383,21 +397,32 @@ class Desktop:
 
     def hide_transient(self):
         for name in list(self.visible):
-            if name in ("price", "regex", "wheel"):
+            if name in ("price", "regex", "wheel") and not (name == "price" and self.price_pinned):
                 self.windows[name].hide()
                 self.visible.discard(name)
 
-    def _hide_when_away(self, name: str, origin: tuple[int, int], radius: int = 320, seconds: float = 30):
-        """The price overlay goes away when the cursor moves far from the item (or after a while)."""
+    def _over_price(self, x: int, y: int, margin: int = 60) -> bool:
+        w = self.windows["price"]
+        try:
+            wx, wy = w.x, w.y
+        except Exception:
+            return False
+        return (wx - margin <= x <= wx + PRICE_W + margin and
+                wy - margin <= y <= wy + self.heights.get("price", PRICE_H) + margin)
+
+    def _hide_when_away(self, origin: tuple[int, int], check_no: int, radius: int = 320, seconds: float = 30):
+        """The price overlay goes away when the cursor is far from both the item and the overlay (or after a while
+        without the cursor on it). A pinned overlay, or one showing a newer check, is left alone."""
         end = time.time() + seconds
-        while time.time() < end and name in self.visible:
+        while "price" in self.visible and check_no == self._price_check_no:
             x, y = cursor_pos()
-            if abs(x - origin[0]) + abs(y - origin[1]) > radius:
-                break
+            if self.price_pinned or self._over_price(x, y):
+                end = time.time() + seconds
+            elif abs(x - origin[0]) + abs(y - origin[1]) > radius or time.time() > end:
+                self.windows["price"].hide()
+                self.visible.discard("price")
+                return
             time.sleep(0.12)
-        if name in self.visible:
-            self.windows[name].hide()
-            self.visible.discard(name)
 
     def toggle_regex_overlay(self):
         if self.cfg.get("only_in_game") and not game_in_front():
@@ -486,6 +511,7 @@ class Desktop:
     def run(self):
         import webview
 
+        webview.settings["ALLOW_DOWNLOADS"] = True  # the settings backup (asks where to save)
         self.url = start_server(int(self.cfg.get("port", 8770)))
         self.windows["hub"] = webview.create_window("Slop of Exile Toolkit", self.url, width=1360, height=900,
                                                     min_size=(900, 600), js_api=self.api,

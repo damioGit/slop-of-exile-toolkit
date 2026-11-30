@@ -15,7 +15,7 @@ TABS = {
     "gear": "Gold Ring", "upgrade": "Perfect Jeweller's Orb", "craft": "Exalted Orb", "sim": "Chaos Orb",
     "well": "Preserved Jawbone", "search": "Orb of Transmutation",
     "campaign": "Expedition Logbook", "regex": "Artificer's Orb", "filter": "Orb of Annulment", "economy": "Divine Orb",
-    "notes": "Scroll of Wisdom", "guides": "Orb of Augmentation", "hotkeys": "Fracturing Orb",
+    "notes": "Scroll of Wisdom", "links": "Orb of Transmutation", "guides": "Orb of Augmentation", "hotkeys": "Fracturing Orb",
     # overlays and the wheel's actions
     "price": "Divine Orb", "hideout": "Simulacrum", "invite": "Orb of Augmentation", "logout": "Orb of Annulment",
 }

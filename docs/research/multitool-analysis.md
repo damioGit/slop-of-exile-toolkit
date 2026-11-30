@@ -54,3 +54,34 @@ Overlays (separate always-on-top windows, hotkeys, a radial "Selection Wheel"):
 - Its crafting simulator rolls dice; it does not compare routes by expected cost or tell what a target is worth to the
   build. Our Forge does both, on poe2db weights and poe.ninja prices.
 - No free-text assistant, no AI mode.
+
+## Where we stand (checked in the code, 2026-11-30)
+
+| MultiTool | Toolkit |
+|---|---|
+| Price Checker: stat ranges, history, pin | yes: filter panel (mouse only, the overlay never takes the keyboard), pin, history, listings |
+| Price Checker: "valuable" rules | yes: the star next to a mod (from its value up) |
+| Price Checker: stat weights, 7-day chart, resizable layout, socket previews | no |
+| Item Info | part: tier, number of tiers and range of each mod, from plain Ctrl+C; no list of what else can roll |
+| Rune Rewards, Ritual Loot (OCR) | without OCR: list mode, one Ctrl+D per reward |
+| Compare Item, Quick Upgrade | yes, measured in PoB |
+| Well of Souls, instilling | yes, with the value for the build |
+| Regex builders and overlay | yes |
+| Campaign, speedrun timer, run history, comparing runs | yes; no online leaderboard |
+| Notes, whiteboard, action wheel, chat hotkeys | yes; whiteboard undo not checked |
+| Economy, investment | yes: GGG's real trades (trend up to 7 days), poe.ninja for uniques |
+| Currency Flipping | yes: price gaps between currencies, past trades only, gold fee not counted |
+| Loot filter editor, price tiers, hourly refresh | yes; no undo/redo, per-tier sound picker, online filters or scanning of drops |
+| Crafting Simulator | part: no catalysts, quality, sockets and runes, Vaal Orb, Divine Orb, Hinekora's Lock or step replay |
+| Custom trade links and favourites | yes: the Links tab, "save link" in the price check |
+| Settings backup | yes |
+| Passive tree planner | yes; no atlas tree (no data source yet) |
+| GGG build planner links / .build files | no |
+| Stash Overlay, Inventory Value | no: they need screen scanning |
+| Character import, poe.ninja heatmap | no: poe.ninja does not allow apps to use that data; GGG's API is closed to new apps |
+| ~85 guides, 1.0 previews | 7 short guides |
+| Keyboard layout, class picker wheel, themes, wallpapers, tray icon | no (dark and light theme only) |
+| Community crafts, service board, coins, leaderboard | no: they need accounts and a server |
+
+Next, by how much they help in game: the simulator's missing currency, "what else can roll" in the price check,
+undo in the filter editor, GGG build planner files.

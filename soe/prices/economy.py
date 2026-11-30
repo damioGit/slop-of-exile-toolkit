@@ -1,8 +1,9 @@
-"""Economy tables from poe.ninja (the same cached files the price index uses).
+"""Economy tables from GGG's currency exchange history and poe.ninja (the same cached files the price index uses).
 
 - table(type): every item of a category with its price, 7-day change, the 7-day line and how much trades
 - movers(): what rose or fell most in 7 days among items that really trade (volume / listings above a floor),
   the early-league "what is going up" view
+- flips(): items whose price differs between the currencies they are paid for in (GGG's exchange history)
 - daily snapshots of every price (data/prices/<league>/history.jsonl, one line a day) so the history grows beyond
   poe.ninja's 7 days while the app runs
 
@@ -48,9 +49,11 @@ def _ggg_table(prices) -> list[dict]:
 
     ex = Exchange(prices.cache_dir, offline=prices.offline)
     rows = []
+    trends = ex.trends(prices.league)
     for name, rec in ex.prices(prices.league).items():
+        tr = trends.get(name) or {}
         rows.append({"name": name, "type": GGG, "divine": rec["divine"], "volume": rec["volume"], "listings": None,
-                     "change": None, "spark": [], "image": "/api/icon?name=" + quote(name), "unit": "traded"})
+                     "change": tr.get("change"), "span": tr.get("span"), "spark": tr.get("spark") or [], "image": "/api/icon?name=" + quote(name), "unit": "traded"})
     return rows
 
 
@@ -90,7 +93,9 @@ def table(prices, typ: str) -> list[dict]:
                          "corrupted": bool(ln.get("corrupted")), "image": ln.get("icon")})
     for r in rows:
         r["text"] = _fmt(prices, r["divine"])
-        r["liquid"] = (r["volume"] or 0) >= MIN_VOLUME or (r["listings"] or 0) >= MIN_LISTINGS
+        # poe.ninja's volume is already in divine; GGG's is in items
+        traded = (r["volume"] or 0) * (r["divine"] if r.get("unit") == "traded" else 1)
+        r["liquid"] = traded >= MIN_VOLUME or (r["listings"] or 0) >= MIN_LISTINGS
     rows.sort(key=lambda r: r["divine"], reverse=True)
     return rows
 
@@ -104,23 +109,52 @@ def _fmt(prices, div: float | None) -> str:
 
 
 def movers(prices, limit: int = 25, min_divine: float = 0.05) -> dict:
-    """Biggest 7-day risers and fallers among items that trade."""
-    rows = []
-    for c in categories():
-        if c["type"] == GGG:
-            continue  # no 7-day change in GGG's digests
+    """Biggest risers and fallers among items that trade: GGG's real trades where they exist (over the saved
+    hours, up to 7 days, see "span"), poe.ninja's 7-day change for the rest."""
+    rows, known = [], set()
+    for c in categories():  # GGG's table comes first
         try:
-            rows += [r for r in table(prices, c["type"]) if r["liquid"] and r["change"] is not None
-                     and r["divine"] >= min_divine and not r.get("corrupted")]
+            tab = table(prices, c["type"])
         except Exception:
             continue
+        rows += [r for r in tab if r["liquid"] and r["change"] is not None and _norm(r["name"]) not in known
+                 and r["divine"] >= min_divine and not r.get("corrupted")]
+        if c["type"] == GGG:
+            known = {_norm(r["name"]) for r in tab}
     up = sorted((r for r in rows if r["change"] > 0), key=lambda r: r["change"], reverse=True)[:limit]
     down = sorted((r for r in rows if r["change"] < 0), key=lambda r: r["change"])[:limit]
     return {"league": prices.league, "rising": up, "falling": down,
-            "note": t("7-day change on poe.ninja, only items that really trade. A rise is not a promise; check volume "
-                      "and the trade site before buying in.",
-                      "Zmiana z 7 dni na poe.ninja, tylko itemy, którymi naprawdę się handluje. Wzrost to nie obietnica; "
-                      "sprawdź obrót i trade, zanim kupisz.")}
+            "note": t("Exchange items: GGG's real trades over the time shown next to the change (it grows to 7 days "
+                      "while the app collects hours). Uniques: the 7-day change on poe.ninja. Only items that trade. "
+                      "A rise is not a promise; check the volume before buying in.",
+                      "Przedmioty z giełdy: prawdziwe transakcje GGG z okresu podanego przy zmianie (rośnie do 7 dni, "
+                      "gdy aplikacja zbiera kolejne godziny). Unikaty: zmiana z 7 dni na poe.ninja. Tylko to, czym "
+                      "się handluje. Wzrost to nie obietnica; sprawdź obrót, zanim kupisz.")}
+
+
+def flips(prices, limit: int = 40, min_turnover: float = 5, min_gap: float = 3) -> dict:
+    """Items that cost less in one currency than in another, the most traded first."""
+    from urllib.parse import quote
+
+    from soe.prices.ggg_exchange import Exchange
+
+    ex = Exchange(prices.cache_dir, offline=prices.offline)
+    rows = [r for r in ex.gaps(prices.league) if r["turnover"] >= min_turnover and r["gap"] >= min_gap]
+    rows.sort(key=lambda r: r["turnover"], reverse=True)
+    for r in rows:
+        r["image"] = "/api/icon?name=" + quote(r["name"])
+        r["text"] = _fmt(prices, r["divine"])
+    return {"league": prices.league, "rows": rows[:limit],
+            "note": t("The same item paid for in two currencies over the last 6 hours (GGG's exchange history): cheaper "
+                      "in one, dearer in the other. These are typical past prices, not offers you can take now, and "
+                      "the gold fee and the swap back between currencies are not counted, so the real margin is "
+                      "smaller. A huge gap with few items means a handful of mispriced offers, not a market you can "
+                      "repeat. Check both markets in game first.",
+                      "Ten sam item płacony w dwóch walutach w ostatnich 6 godzinach (historia giełdy GGG): w jednej "
+                      "taniej, w drugiej drożej. To typowe ceny z przeszłości, a nie oferty na teraz, i nie ma w nich "
+                      "opłaty w złocie ani wymiany waluty z powrotem, więc prawdziwy zarobek jest mniejszy. Ogromna "
+                      "różnica przy kilku sztukach to pojedyncze źle wycenione oferty, a nie rynek, który da się "
+                      "powtarzać. Najpierw sprawdź oba rynki w grze.")}
 
 
 # ---- daily history ----------------------------------------------------------------------------------------
