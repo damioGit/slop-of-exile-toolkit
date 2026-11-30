@@ -156,3 +156,16 @@ def test_craft_plan_never_goes_over_the_limit(kb):
     b = kb.base("Absent Amulet")
     hist = craftplan._simulate(pool_by_group(kb, b["name"], 82), set(b["tags"]), [], {"none"}, 9, 20, affix_limits(b))
     assert sum(hist) == 20
+
+
+def test_wanted_mods_are_not_remembered_by_address():
+    """Short-lived mods reuse the memory of dropped ones: the answer must depend on the mod alone."""
+    from soe.items import crafter as C
+
+    want = C._Want([{"key": "Life", "fams": frozenset(["Life"]), "type": "Prefix", "min_level": 30}])
+    for i in range(3000):
+        fam, level = ("Life", "Mana")[i % 2], (10, 40, 80)[i % 3]
+        m = {"type": "Prefix", "fam": fam, "level": level, "n": [i]}
+        assert want.hit(m) == (fam == "Life" and level >= 30)
+        del m
+    assert not want.hit({"type": "Suffix", "fam": "Life", "level": 80})

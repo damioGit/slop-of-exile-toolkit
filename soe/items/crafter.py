@@ -251,17 +251,17 @@ class _Want:
         self.w = wanted
         self.min = {w["key"]: int(w.get("min_level") or 0) for w in wanted}
         self.side = {w["key"]: w["type"] for w in wanted}
-        self._memo: dict[int, str | None] = {}
+        self._memo: dict[tuple, str | None] = {}
 
     def key_of(self, m: dict) -> str | None:
-        k = self._memo.get(id(m), 0)
-        if k != 0:
-            return k
+        # by what the answer depends on, never by id(m): Python gives the address of a dropped mod to a new one
+        memo = (m["type"], m["fam"], m["level"])
+        if memo in self._memo:
+            return self._memo[memo]
         # the same mod group (a hybrid sharing one family, e.g. Strength and Intelligence, is not "+Intelligence")
         k = next((w["key"] for w in self.w if w["type"] == m["type"] and w["key"] == m["fam"]
                   and m["level"] >= self.min[w["key"]]), None)
-        if not m.get("_tmp"):
-            self._memo[id(m)] = k
+        self._memo[memo] = k
         return k
 
     def hit(self, m: dict) -> bool:
@@ -398,7 +398,7 @@ class _Run:
             elif opts:
                 chosen = opts[0]  # nothing wanted: one of them has to be taken
         if chosen:
-            self.mods.append({**chosen, "des": True, "_tmp": True})
+            self.mods.append({**chosen, "des": True})
         return True
 
     def blocked_side(self) -> str | None:
