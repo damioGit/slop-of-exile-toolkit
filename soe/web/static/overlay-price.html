@@ -299,7 +299,7 @@ function renderMods(item) {
   item.mods.forEach((m, mi) => {
     const tag = m.source !== "explicit" ? ` <span class="tier">${esc(m.source)}</span>` : "";
     const side = m.kind === "prefix" ? T("prefix", "prefiks") : m.kind === "suffix" ? T("suffix", "sufiks") : "";
-    const tier = m.tier ? `<span class="tier" title="${esc([side, m.tier_text].filter(Boolean).join(": "))}">${m.kind ? (m.kind === "prefix" ? "P " : "S ") : ""}T${m.tier}${m.tiers ? "/" + m.tiers : ""}</span>` : "";
+    const tier = m.tier ? `<span class="tier" title="${esc([side, m.tier_text].filter(Boolean).join(": "))}">${m.kind ? (m.kind === "prefix" ? "P " : "S ") : ""}T${m.tier}${m.tier_to > m.tier ? "–" + m.tier_to : ""}${m.tiers ? "/" + m.tiers : ""}</span>` : "";
     const star = `<button class="star ${m.valuable ? "on" : ""}" data-star="${mi}" title="${m.valuable ? T("Valuable (your rule). Click to remove the rule.", "Cenny (Twoja reguła). Kliknij, żeby usunąć regułę.") : T("Mark as valuable from this value up", "Oznacz jako cenny od tej wartości w górę")}">${m.valuable ? "★" : "☆"}</button>`;
     h += `<div class="${esc(m.source)}">${star}${esc(m.text)}${tier}${tag}</div>`;
   });

@@ -61,6 +61,13 @@ input[type=number] { width: 70px; }
 .notes ul { margin: 6px 0 0; padding-left: 18px; }
 .hist button.step { display: block; width: 100%; text-align: left; background: none; border: 0; color: inherit; font: inherit; padding: 2px 0; cursor: pointer; }
 .hist button.step:hover, .hist button.step.on { background: var(--panel-2); }
+textarea { width: 100%; min-height: 90px; background: var(--panel-3); color: var(--text); border: 1px solid var(--line);
+  border-radius: 4px; padding: 8px; font: 12px var(--mono); }
+.imp summary { cursor: pointer; color: var(--gold); font-weight: 600; }
+.imp .row { margin-top: 8px; }
+.opt { display: block; width: 100%; margin-top: 8px; padding: 8px 10px; }
+.opt .mod.p, .opt .mod.s { text-align: left; }
+.mod.unk { color: var(--warn); }
 /* currency */
 .group { margin-bottom: 8px; }
 .group h4 { margin: 0 0 4px; font-size: 12px; color: var(--gold); font-weight: 600; }
@@ -97,6 +104,14 @@ td.n { text-align: right; font-family: var(--mono); font-size: 12px; }
       <label class="muted">ilvl <input type="number" id="ilvl" value="82" min="1" max="100"></label>
     </div>
     <div class="results" id="bases" hidden></div>
+    <details class="imp" id="imp" style="margin-top:10px">
+      <summary data-pl="Wczytaj swój item z gry">Load your item from the game</summary>
+      <textarea id="itext" spellcheck="false" placeholder="Ctrl+C on the item in game, paste here" data-pl-ph="Ctrl+C na itemie w grze, wklej tutaj"></textarea>
+      <div class="row"><button class="btn primary" id="iload" data-pl="Wczytaj">Load</button>
+        <button class="btn" id="ilast" data-pl="Ostatnio wyceniony item">Last price-checked item</button></div>
+      <div class="err" id="ierr" role="status"></div>
+      <div id="iopts"></div>
+    </details>
   </div>
   <div id="main" hidden>
     <div class="grid">
@@ -197,6 +212,40 @@ async function start(base) {
   } catch (e) { $("err").textContent = e.message; }
 }
 
+// ---- an item from the game
+async function importItem(body) {
+  $("ierr").textContent = "";
+  $("iopts").innerHTML = "";
+  let r;
+  try {
+    r = await api("/api/sim/import", body);
+    if (r.text) $("itext").value = r.text;
+    if (!r.sim) { showOptions(r); return; }
+    pool = await api(`/api/craft/pool?base=${encodeURIComponent(r.sim.base)}&ilvl=${r.sim.ilvl}`);
+  } catch (e) { $("ierr").textContent = e.message; return; }
+  V = r.sim;
+  wanted = []; parents = []; picked.clear();
+  $("ilvl").value = V.ilvl; $("q").value = V.base; $("bases").hidden = true;
+  $("err").textContent = "";
+  $("main").hidden = false;
+  $("imp").open = false;
+  render();
+}
+function showOptions(r) {
+  const same = r.options[0].mods.filter(m => r.options.every(o => o.mods.some(x => x.type === m.type && x.text === m.text && x.tier === m.tier)));
+  const isSame = m => same.some(x => x.type === m.type && x.text === m.text && x.tier === m.tier);
+  const line = m => `<div class="mod ${m.type === "Prefix" ? "p" : "s"} ${m.unknown ? "unk" : ""}">${esc(m.text)}<span class="tag">${modTag(m)}</span></div>`;
+  $("iopts").innerHTML = `<p>${T("These lines fit more than one set of mods. Which one is your item? If the game can show its mods (try holding Alt), compare them.", "Te linie pasują do kilku zestawów modów. Który to Twój item? Jeśli gra pokazuje jego mody (spróbuj przytrzymać Alt), porównaj je.")}</p>
+    ${r.unknown_lines.length ? `<p style="color:var(--warn)">${T("No known mod gives these lines: ", "Żaden znany mod nie daje tych linii: ")}${esc(r.unknown_lines.join("; "))}</p>` : ""}
+    ${same.length ? `<div class="muted">${T("The same in all of them:", "We wszystkich tak samo:")}</div>${same.map(line).join("").replaceAll('class="mod', 'style="text-align:left" class="mod')}` : ""}
+    ${r.options.map(o => {
+      const n = s => o.mods.filter(m => m.type === s).length;
+      const diff = o.mods.filter(m => !isSame(m));
+      return `<button class="btn opt" data-opt="${esc(o.id)}"><b>${T("Prefixes", "Prefiksy")}: ${n("Prefix")} · ${T("Suffixes", "Sufiksy")}: ${n("Suffix")}</b>
+        ${diff.map(line).join("")}${o.free.map(x => `<div class="mod p">${esc(x)}<span class="tag">crafted, ${T("no slot", "bez miejsca")}</span></div>`).join("")}</button>`;
+    }).join("")}`;
+}
+
 // ---- omens for the action the player clicks
 // the ones without a side; only those that work with something on the item now are shown
 const OMENS = ["Omen of Greater Exaltation", "Omen of Whittling", "Omen of Greater Annulment", "Omen of Light",
@@ -225,15 +274,17 @@ const KIND = {transmute: ["Make it magic", "Zrób magiczny"], alchemy: ["Make it
   catalyst: ["Catalysts (to the maximum)", "Katalizatory (do maksimum)"], socket: ["Add a socket", "Dodaj gniazdo"],
   vaal: ["Corrupt (final)", "Skorumpuj (ostateczne)"], lock: ["See the next result", "Zobacz następny wynik"]};
 
+const modTag = m => `${m.type === "Prefix" ? "P" : "S"}${m.tier ? " T" + m.tier + (m.tier_unsure ? "?" : "") : ""}${m.desecrated ? " des" : ""}${m.fractured ? " frac" : ""}${m.crafted ? " crafted" : ""}${m.unknown ? " " + T("unknown", "nieznany") : ""}`;
 function itemHtml(it) {
   const pre = it.mods.filter(m => m.type === "Prefix"), suf = it.mods.filter(m => m.type === "Suffix");
   const rng = m => m.range && m.range !== m.text ? `<span class="rng">${esc(m.range)}</span>` : "";
-  const modHtml = m => `<div class="mod ${m.desecrated ? "des" : ""} ${m.fractured ? "frac" : ""} ${m.wanted ? "want" : ""} ${m.enhanced ? "enh" : ""}">${esc(m.text)}<span class="tag">${m.type === "Prefix" ? "P" : "S"}${m.tier ? " T" + m.tier : ""}${m.desecrated ? " des" : ""}${m.fractured ? " frac" : ""}</span>${rng(m)}</div>`;
+  const modHtml = m => `<div class="mod ${m.desecrated ? "des" : ""} ${m.fractured ? "frac" : ""} ${m.wanted ? "want" : ""} ${m.enhanced ? "enh" : ""} ${m.unknown ? "unk" : ""}">${esc(m.text)}<span class="tag">${modTag(m)}</span>${rng(m)}</div>`;
   const open = it.rarity !== "Normal" && !it.corrupted;
   const slots = (n, label) => open ? Array.from({length: Math.max(0, n)}, () => `<div class="mod slot">${label}</div>`).join("") : "";
   const extra = it.enchants.map(m => `<div class="mod ench">${esc(m.text)}${rng(m)}</div>`).join("") +
     it.implicits.map(m => `<div class="mod impl ${m.enhanced ? "enh" : ""}">${esc(m.text)}${rng(m)}</div>`).join("") +
-    it.sockets.filter(Boolean).map(r => r.text.split(" / ").map(x => `<div class="mod impl">${esc(x)}</div>`).join("")).join("");
+    it.extra_lines.map(x => `<div class="mod impl">${esc(x)}</div>`).join("") +
+    it.sockets.filter(r => r && r.text).map(r => r.text.split(" / ").map(x => `<div class="mod impl">${esc(x)}</div>`).join("")).join("");
   return `<div class="nm" style="color:var(--r-${it.rarity})">${esc(it.rarity === "Normal" ? it.base : (it.rarity === "Magic" ? T("Magic ", "Magiczny ") : T("Rare ", "Rzadki ")) + it.base)}</div>
     <div class="bs">${esc(it.type)} · ilvl ${it.ilvl}${it.sockets.length ? ` · ${T("sockets", "gniazda")}: ${it.sockets.length}` : ""}</div>
     ${it.quality ? `<div class="mod impl">${T("Quality", "Jakość")}: +${it.quality}%${it.quality_type ? ` (${esc(it.quality_type)})` : ""}${it.quality_effect ? `<span class="rng">${esc(it.quality_effect)}</span>` : ""}</div>` : ""}
@@ -248,7 +299,7 @@ function itemHtml(it) {
 
 function renderSockets() {
   $("sockets").innerHTML = V.sockets.map((r, i) => `<label class="sock"><span>${T("Socket", "Gniazdo")} ${i + 1}</span>
-    <select data-sock="${i}" ${V.reveal || !V.augments.length ? "disabled" : ""}><option value="">${r ? esc(r.name) : T("empty", "puste")}</option>
+    <select data-sock="${i}" ${V.reveal || !V.augments.length || (r && r.unknown) ? "disabled" : ""}><option value="">${r ? esc(r.name) : T("empty", "puste")}</option>
     ${V.augments.filter(x => !r || x.name !== r.name).map(x => `<option value="${esc(x.name)}">${esc(x.name)}: ${esc(x.text)}</option>`).join("")}</select></label>`).join("") +
     (V.sockets.length && !V.augments.length ? `<div class="muted">${T("No augment data yet: it comes with the next knowledge base update (Data panel).", "Brak danych o ulepszeniach: pojawią się po aktualizacji bazy wiedzy (panel danych).")}</div>` : "");
 }
@@ -284,7 +335,7 @@ async function showStep(n) {
       <label>${T("Step", "Krok")} <input type="number" id="gostep" min="0" max="${r.of}" value="${n}"> / ${r.of}</label>
       <button class="btn small" data-go="${n + 1}" ${n >= r.of ? "disabled" : ""}>→</button>
       <span class="muted">${r.cost_divine} div</span></div>
-      <div class="muted" style="margin-top:4px">${r.action ? `<b>${esc([r.action, ...r.omens].join(" + "))}</b><br>${esc(r.note)}` : T("The fresh base", "Świeża baza")}</div>
+      <div class="muted" style="margin-top:4px">${r.action ? `<b>${esc([r.action, ...r.omens].join(" + "))}</b><br>${esc(r.note)}` : V.imported ? T("The item you loaded", "Wczytany item") : T("The fresh base", "Świeża baza")}</div>
       <div class="item">${itemHtml(r.item)}</div>
       <div class="row" style="margin-top:8px"><button class="btn small primary" data-branch="${n}">${T("Continue from here", "Craftuj dalej od tego kroku")}</button>
       <button class="btn small" data-closereplay="1">${T("Close", "Zamknij")}</button></div>`;
@@ -364,10 +415,11 @@ async function setWanted() {
 }
 
 document.addEventListener("click", async e => {
-  const el = e.target.closest("[data-base],[data-act],[data-choose],[data-reroll],[data-adv],[data-w],[data-rmw],[data-go],[data-branch],[data-closereplay]");
+  const el = e.target.closest("[data-base],[data-act],[data-choose],[data-reroll],[data-adv],[data-w],[data-rmw],[data-go],[data-branch],[data-closereplay],[data-opt]");
   if (!el) return;
   const d = el.dataset;
   if (d.base) { parents = []; picked.clear(); return start(d.base); }
+  if (d.opt) return importItem({text: $("itext").value, choice: d.opt});
   if (d.go !== undefined) return showStep(Number(d.go));
   if (d.closereplay) return closeReplay();
   if (d.branch !== undefined) {
@@ -410,6 +462,10 @@ $("back").onclick = async () => {
     await setWanted();
   } catch (e) { parents = []; $("back").hidden = true; $("err").textContent = e.message; }
 };
+$("iload").onclick = () => importItem({text: $("itext").value.trim()});
+$("ilast").onclick = () => importItem({last: true});
+$("itext").addEventListener("input", () => { $("iopts").innerHTML = ""; $("ierr").textContent = ""; });
+$("itext").addEventListener("paste", () => setTimeout(() => importItem({text: $("itext").value.trim()}), 50));
 $("undo").onclick = () => step("undo");
 $("reset").onclick = () => { parents = []; picked.clear(); $("main").hidden = true; V = null; $("q").value = ""; showBases(); };
 $("type").onchange = showBases;

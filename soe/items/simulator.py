@@ -81,6 +81,8 @@ def shown(text: str, vals: list[float] | None, scale: int = 0) -> str:
 
     def sub(m):
         v, d = next(it), _decimals(m.group(1), m.group(2))
+        # a copied value can have more decimals than the range (7.04% in 7-7.9%)
+        d = max(d, _decimals(f"{v:.4f}".rstrip("0").rstrip(".")))
         step = 10 ** d
         whole = round(v * step) * (100 + scale)  # whole numbers: no float errors at the rounding edge
         n = abs(whole) // 100 * (1 if whole >= 0 else -1)
@@ -110,6 +112,7 @@ def _view_mod(m: dict, want=None, scale: int = 0) -> dict:
     return {"type": m["type"], "text": shown(text, m.get("vals"), scale),
             "range": text if m.get("vals") else None, "enhanced": bool(scale and m.get("vals")), "name": m.get("name"), "tier": m.get("tier"),
             "level": m["level"], "group": m["grp"], "desecrated": bool(m.get("des")), "fractured": bool(m.get("frac")),
+            "tier_unsure": bool(m.get("tier_unsure")), "unknown": bool(m.get("unknown")) and not m.get("crafted"), "crafted": bool(m.get("crafted")),
             "unrevealed": bool(m.get("hidden")), "wanted": bool(want and want.hit(m))}
 
 
@@ -149,6 +152,11 @@ class Sim:
                              "quality" if tags & {"wand", "staff"} else None)
         self.implicit_tags = props.get("implicit_tags") or []
         self._tags: dict[str, list] | None = None
+        # an imported item (soe.items.importer): its starting state, and what the copy does not say
+        self.imported: dict | None = None
+        self.import_notes: list[str] = []
+        self.extra_lines: list[str] = []  # crafted lines without a slot: always there
+        self.rune_lines: list[str] = []   # what augments we could not name give
         self.rng = random.Random()
         self.want = None
         self.wanted: list[dict] = []
@@ -268,7 +276,9 @@ class Sim:
                                                              GREATER_EX]}
                         for k in ("Exalted Orb", "Greater Exalted Orb", "Perfect Exalted Orb")]
             if n:
-                out += [{"id": k, "kind": "chaos", "omens": [*ERASURE, WHITTLING]} for k in CHAOS]
+                # Whittling takes the lowest level, which an unknown mod does not tell
+                whittling = [] if any(m.get("unknown") for m in self.mods) else [WHITTLING]
+                out += [{"id": k, "kind": "chaos", "omens": [*ERASURE, *whittling]} for k in CHAOS]
                 out.append({"id": "Orb of Annulment", "kind": "annul",
                             "omens": ["Omen of Sinistral Annulment", "Omen of Dextral Annulment", GREATER_ANNUL] +
                                      (["Omen of Light"] if any(m.get("des") for m in self.mods) else [])})
@@ -453,8 +463,8 @@ class Sim:
             return t(f"Removed {names}", f"Usunięto {names}") if gone else t("Nothing to remove", "Nie ma czego usunąć")
         if k == "fracture":
             m = self.rng.choice(self.mods)
-            m = {**m, "frac": True}
-            self.mods = [m if x["grp"] == m["grp"] and x["type"] == m["type"] else x for x in self.mods]
+            picked, m = m, {**m, "frac": True}
+            self.mods = [m if x is picked else x for x in self.mods]
             return t(f"Fractured {self._txt(m)}", f"Utrwalono {self._txt(m)}")
         if k == "divine":
             self.implicits = [{**i, "vals": roll(i["text"], self.rng)} for i in self.implicits]
@@ -541,6 +551,9 @@ class Sim:
             raise ValueError(t("There is no such socket.", "Nie ma takiego gniazda."))
         if name not in self.augments:
             raise ValueError(t("That does nothing in this item.", "To nic nie robi w tym itemie."))
+        if self.runes[index] == "?":
+            raise ValueError(t("We do not know what is in this socket, so we cannot tell what replacing it changes.",
+                               "Nie wiadomo, co jest w tym gnieździe, więc nie wiadomo też, co zmieni wymiana."))
         before, old = self._snap(), self.runes[index]
         self.runes = [name if i == index else r for i, r in enumerate(self.runes)]
         self.foresee = None
@@ -552,7 +565,7 @@ class Sim:
 
     def assumptions(self) -> list[str]:
         """What this item's simulation relies on although no source states it."""
-        out = []
+        out = list(self.import_notes)
         if special_limits(self.base):
             out.append(t("This base changes how many mods fit on a rare. While the item is magic, a side has one mod "
                          "at most, or none if the base takes all of that side away.",
@@ -662,6 +675,8 @@ class Sim:
 
     def reset(self) -> None:
         self._start()
+        if self.imported:
+            self._restore(self.imported)
 
     # ---- what next -----------------------------------------------------------------------------------------
     def set_wanted(self, wanted: list[dict]) -> None:
@@ -767,7 +782,9 @@ class Sim:
                                "enhanced": bool(i["vals"] and self._scale(i))} for i in self.implicits],
                 "enchants": [{"text": self._txt(e), "range": e["text"] if e["vals"] else None} for e in self.enchants],
                 "quality": self.quality, "quality_type": self.quality_type, "quality_effect": effect,
-                "sockets": [{"name": r, "text": self.augments[r]["text"]} if r else None for r in self.runes],
+                "sockets": [{"name": t("unknown", "nieznane"), "text": "", "unknown": True} if r == "?" else
+                            {"name": r, "text": self.augments[r]["text"]} if r else None for r in self.runes],
+                "extra_lines": [*self.rune_lines, *self.extra_lines], "imported": bool(self.imported),
                 "corrupted": self.corrupted, "foreseeing": self.foresee is not None}
 
     def view(self, advice: bool = True) -> dict:

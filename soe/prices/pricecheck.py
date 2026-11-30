@@ -180,7 +180,7 @@ def annotate_tiers(item: dict, kb) -> None:
     base = base_type(item, kb)
     if not base or not kb.base(base):
         return
-    from soe.items.craft import identify, pool_by_group
+    from soe.items.craft import _matches, identify, pool_by_group
     from soe.items.rolls import sole_groups
 
     groups = pool_by_group(kb, base, 100)  # every tier of the base, so T1 is the best there is
@@ -199,7 +199,10 @@ def annotate_tiers(item: dict, kb) -> None:
         tiers = groups.get((side, grp)) or []
         if not 1 <= tier <= len(tiers) or " / " in tiers[tier - 1]["text"]:
             continue  # out of range, or one line of a hybrid mod
-        m.update(tier=tier, tiers=len(tiers), kind=side.lower(), tier_text=tiers[tier - 1]["text"])
+        # neighbouring tiers can overlap ("Adds 24 to 36" fits two of them): then every one that fits is named
+        fit = [i for i, x in enumerate(tiers, 1) if _matches(m["text"], x["text"])] or [tier]
+        m.update(tier=fit[0], tier_to=fit[-1], tiers=len(tiers), kind=side.lower(),
+                 tier_text="; ".join(tiers[i - 1]["text"] for i in fit))
 
 
 # Item Class names whose plural hides the trade category's name

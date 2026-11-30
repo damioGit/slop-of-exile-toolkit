@@ -72,7 +72,7 @@ Overlays (separate always-on-top windows, hotkeys, a radial "Selection Wheel"):
 | Economy, investment | yes: GGG's real trades (trend up to 7 days), poe.ninja for uniques |
 | Currency Flipping | yes: price gaps between currencies, past trades only, gold fee not counted |
 | Loot filter editor, price tiers, hourly refresh | yes; no undo/redo, per-tier sound picker, online filters or scanning of drops |
-| Crafting Simulator | yes: rolled values and Divine Orb, quality, catalysts, sockets with augments, Vaal Orb (its odds are not published: random = equal, or pick a result), Hinekora's Lock preview, step replay and branching. No Omen of Sanctification, Catalysing or Homogenising Exaltation (no published numbers or definition), alloys beyond poe2db's essence list, augments that change the item, importing an item, or repeated Chaos trials |
+| Crafting Simulator | yes: rolled values and Divine Orb, quality, catalysts, sockets with augments, Vaal Orb (its odds are not published: random = equal, or pick a result), Hinekora's Lock preview, step replay and branching. No Omen of Sanctification, Catalysing or Homogenising Exaltation (no published numbers or definition), alloys beyond poe2db's essence list, augments that change the item, or repeated Chaos trials. Loads an item copied in game (the player picks when its lines fit several sets of mods) |
 | Custom trade links and favourites | yes: the Links tab, "save link" in the price check |
 | Settings backup | yes |
 | Passive tree planner | yes; no atlas tree (no data source yet) |
@@ -83,5 +83,4 @@ Overlays (separate always-on-top windows, hotkeys, a radial "Selection Wheel"):
 | Keyboard layout, class picker wheel, themes, wallpapers, tray icon | no (dark and light theme only) |
 | Community crafts, service board, coins, leaderboard | no: they need accounts and a server |
 
-Next, by how much they help in game: undo in the filter editor, importing an item into the simulator, GGG build
-planner files.
+Next, by how much they help in game: undo in the filter editor, GGG build planner files.

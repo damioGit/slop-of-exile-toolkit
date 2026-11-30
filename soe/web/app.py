@@ -867,6 +867,20 @@ def sim_act(sid: str, payload: dict = Body(...)):
     return _sim(sid, lambda s: s.act(payload["action"], payload.get("omens") or [], outcome=payload.get("outcome")))
 
 
+@app.post("/api/sim/import")
+def sim_import(payload: dict = Body(...)):
+    """Start from an item copied in game ("text", or the last price-checked one with "last"). When its lines fit
+    several sets of mods: {"options": [...], "text"}, then again with "choice" = the id of one."""
+    from soe.items import importer
+    try:
+        text = _item_text(payload)
+        with session.lock:
+            sim, info = importer.load(session.kb, text, payload.get("choice"))
+            return {**info, "text": text, **({"sim": sim.view()} if sim else {})}
+    except ValueError as e:
+        return JSONResponse({"error": str(e)}, status_code=400)
+
+
 @app.post("/api/sim/{sid}/socket")
 def sim_socket(sid: str, payload: dict = Body(...)):
     """Put an augment (rune, soul core...) into a socket."""
