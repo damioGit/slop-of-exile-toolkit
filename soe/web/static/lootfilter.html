@@ -5,20 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Loot filter</title>
 <style>
-:root {
-  --bg: #0d0b09; --panel: #18130f; --panel-2: #211a14; --panel-3: #2a2119; --line: #3a2f22; --line-2: #5a4630;
-  --text: #e3d9c6; --muted: #9d907b; --gold: #c8aa6e; --gold-2: #e7cf95; --on-gold: #1a130b;
-  --good: #6cc28a; --bad: #e0675d; --warn: #e2b14a;
-  --sans: "Segoe UI", system-ui, sans-serif; --mono: ui-monospace, "Cascadia Code", Consolas, monospace;
-  color-scheme: dark;
-}
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 var(--sans); }
 .wrap { max-width: 1200px; margin: 0 auto; padding: 16px max(16px, env(safe-area-inset-right, 0px)) 32px max(16px, env(safe-area-inset-left, 0px)); }
 h1 { font-size: 20px; margin: 0 0 2px; color: var(--gold-2); font-weight: 600; }
 .sub { color: var(--muted); margin: 0 0 12px; max-width: 85ch; }
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 12px; margin-bottom: 12px; min-width: 0; }
-.card h3 { margin: 0 0 8px; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
 .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
 @media (max-width: 860px) { .cols { grid-template-columns: minmax(0, 1fr); } }
@@ -48,7 +40,7 @@ input[type=color] { width: 40px; height: 26px; padding: 0; border: 1px solid var
 .tier { display: grid; grid-template-columns: 40px 120px minmax(0, 1fr); gap: 10px; align-items: center; padding: 4px 0; }
 code { font-family: var(--mono); color: var(--gold-2); }
 </style>
-<link rel="stylesheet" href="/static/soe.css">
+<link rel="stylesheet" href="/static/soe.css?v=2">
 <script>try { const t = localStorage.getItem("soe-theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
 </head>
 <body>

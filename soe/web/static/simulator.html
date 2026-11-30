@@ -6,13 +6,7 @@
 <title>Craft simulator</title>
 <style>
 :root {
-  --bg: #0d0b09; --panel: #18130f; --panel-2: #211a14; --panel-3: #2a2119; --line: #3a2f22; --line-2: #5a4630;
-  --text: #e3d9c6; --muted: #9d907b; --gold: #c8aa6e; --gold-2: #e7cf95; --on-gold: #1a130b;
-  --good: #6cc28a; --bad: #e0675d; --warn: #e2b14a; --info: #7fa9de;
-  --r-Normal: #c8c8c8; --r-Magic: #8888ff; --r-Rare: #ffff77;
-  --mod: #8888ff; --desecrated: #c58adf; --fractured: #a29162;
-  --sans: "Segoe UI", system-ui, sans-serif; --mono: ui-monospace, "Cascadia Code", Consolas, monospace;
-  color-scheme: dark;
+  --r-Normal: var(--r-normal); --r-Magic: var(--r-magic); --r-Rare: var(--r-rare);
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 var(--sans); }
@@ -20,7 +14,6 @@ body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 var
 h1 { font-size: 20px; margin: 0 0 2px; color: var(--gold-2); font-weight: 600; }
 .sub { color: var(--muted); margin: 0 0 12px; max-width: 80ch; }
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 12px; min-width: 0; }
-.card h3 { margin: 0 0 8px; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
 .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.1fr); gap: 12px; margin-top: 12px; }
 @media (max-width: 1050px) { .grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
@@ -37,7 +30,7 @@ input[type=number] { width: 70px; }
 .muted { color: var(--muted); font-size: 12px; }
 .err { color: var(--bad); }
 /* item */
-.item { border: 1px solid var(--line-2); border-radius: 4px; background: #0a0807; padding: 10px; text-align: center; }
+.item { border: 1px solid var(--line-2); border-radius: 4px; background: var(--bg-2); padding: 10px; text-align: center; }
 .item .nm { font-weight: 600; font-size: 15px; }
 .item .bs { color: var(--muted); font-size: 12px; margin-bottom: 6px; }
 .item .sep { height: 1px; background: var(--line); margin: 6px 0; }
@@ -45,11 +38,11 @@ input[type=number] { width: 70px; }
 .mod .tag { font: 10px var(--mono); color: var(--muted); margin-left: 4px; }
 .mod.des { color: var(--desecrated); } .mod.frac { color: var(--fractured); }
 .mod.want::before { content: "★ "; color: var(--gold); }
-.mod.slot { color: #4a3f31; font-style: italic; }
+.mod.slot { color: var(--muted); font-style: italic; }
 .reveal { margin-top: 10px; border: 1px dashed var(--desecrated); border-radius: 4px; padding: 8px; }
 .reveal .btn { display: block; width: 100%; margin: 4px 0; color: var(--desecrated); }
 .mod .rng { display: block; font-size: 11px; color: var(--muted); }
-.mod.impl { color: #b7c2c9; } .mod.ench { color: #d08770; } .mod.enh { text-shadow: 0 0 6px rgba(200,170,110,.6); }
+.mod.impl { color: var(--rune); } .mod.ench { color: #d08770; } .mod.enh { text-shadow: 0 0 6px rgba(205,170,92,.6); }
 .cor { color: var(--bad); font-weight: 600; } .fore { color: var(--info); }
 .sock { display: flex; gap: 6px; align-items: center; margin-top: 6px; text-align: left; font-size: 12px; }
 .sock select { flex: 1; min-width: 0; padding: 3px 6px; font-size: 12px; }
@@ -90,7 +83,7 @@ td.n { text-align: right; font-family: var(--mono); font-size: 12px; }
 .results div { padding: 4px 8px; cursor: pointer; font-size: 13px; }
 .results div:hover { background: var(--panel-2); }
 </style>
-<link rel="stylesheet" href="/static/soe.css">
+<link rel="stylesheet" href="/static/soe.css?v=2">
 <script>try { const t = localStorage.getItem("soe-theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
 </head>
 <body>

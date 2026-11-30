@@ -5,13 +5,6 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Search patterns</title>
 <style>
-:root {
-  --bg: #0d0b09; --panel: #18130f; --panel-2: #211a14; --panel-3: #2a2119; --line: #3a2f22; --line-2: #5a4630;
-  --text: #e3d9c6; --muted: #9d907b; --gold: #c8aa6e; --gold-2: #e7cf95; --on-gold: #1a130b;
-  --good: #6cc28a; --bad: #e0675d; --warn: #e2b14a; --info: #7fa9de;
-  --sans: "Segoe UI", system-ui, sans-serif; --mono: ui-monospace, "Cascadia Code", Consolas, monospace;
-  color-scheme: dark;
-}
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 var(--sans); }
 .wrap { max-width: 1200px; margin: 0 auto; padding: 16px max(16px, env(safe-area-inset-right, 0px)) 32px max(16px, env(safe-area-inset-left, 0px)); }
@@ -27,7 +20,6 @@ h1 { font-size: 20px; margin: 0 0 2px; color: var(--gold-2); font-weight: 600; l
 .grid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 14px; }
 @media (max-width: 860px) { .grid { grid-template-columns: minmax(0, 1fr); } }
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 12px; min-width: 0; }
-.card h3 { margin: 0 0 8px; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
 .group { margin-bottom: 10px; }
 .group h4 { margin: 0 0 4px; font-size: 12px; color: var(--gold); font-weight: 600; }
 .opt { display: flex; align-items: center; gap: 8px; padding: 2px 0; }
@@ -68,11 +60,11 @@ body.overlay { background: transparent; }
 body.overlay .wrap { padding: 0; }
 body.overlay .builder, body.overlay h1, body.overlay .sub, body.overlay .tabs { display: none; }
 body.overlay .grid { display: block; }
-body.overlay .card { background: rgba(16,12,9,.96); border-color: var(--line-2); }
+body.overlay .card { background: var(--bg); border-color: var(--line-2); }
 .ovbar { display: none; }
 body.overlay .ovbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; cursor: move; }
 </style>
-<link rel="stylesheet" href="/static/soe.css">
+<link rel="stylesheet" href="/static/soe.css?v=2">
 <script>try { const t = localStorage.getItem("soe-theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
 </head>
 <body>
@@ -130,7 +122,7 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
 const desk = () => (window.pywebview && window.pywebview.api) || null;
 const OVERLAY = new URLSearchParams(location.search).has("overlay") || location.pathname.startsWith("/overlay/");
-if (OVERLAY) document.body.classList.add("overlay");
+if (OVERLAY) { document.body.classList.add("overlay"); document.documentElement.classList.add("float"); }
 
 const CTX = [["gear", "Vendor / gear", "Vendor / ekwipunek"], ["waystone", "Waystones", "Waystone'y"],
              ["tablet", "Tablets", "Tablety"], ["relic", "Relics", "Relikty"]];

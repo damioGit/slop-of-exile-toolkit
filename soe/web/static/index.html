@@ -4,27 +4,25 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Slop of Exile Toolkit</title>
-<link rel="stylesheet" href="/static/soe.css">
+<link rel="icon" href="/static/idol.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/soe.css?v=2">
 <style>
-/* Layout: one column of "stash panels" under a sticky character bar; items drawn as in-game tooltips.
-   Dark stone + tarnished gold is the default look; light (parchment) only when chosen with the toggle. */
+/* Layout: the carved lintel (four groups around the idol), under it the open group's pages and the build state, then
+   the page itself. The build, its goals and the data status show only where they are used or asked for. */
 /* colour, type and spacing tokens: /static/soe.css (shared with the tool pages and overlays) */
 * { box-sizing: border-box; }
 html, body { margin: 0; }
-body { background: var(--bg); color: var(--text); font: 16px/1.45 var(--sans);
-  background-image: radial-gradient(1200px 500px at 50% -120px, color-mix(in srgb, var(--gold) 9%, transparent), transparent 70%),
-                    radial-gradient(900px 600px at 100% 110%, color-mix(in srgb, var(--r-unique) 7%, transparent), transparent 70%);
-  background-attachment: fixed; }
+/* the glow ends above the content, so tool pages (iframes) meet a flat background */
+body { color: var(--text); font: 16px/1.45 var(--sans);
+  background: radial-gradient(820px 160px at 50% 45px, color-mix(in srgb, var(--blood) 26%, transparent), transparent 100%) no-repeat, var(--bg); }
 a { color: var(--gold-2); }
 :focus-visible { outline: 2px solid var(--gold-2); outline-offset: 2px; }
 button, select, input, textarea { font: inherit; color: inherit; }
 button {
-  font-family: var(--display); font-weight: 600; letter-spacing: .4px; font-size: 14px;
-  background: linear-gradient(180deg, color-mix(in srgb, var(--gold) 92%, #fff 8%), color-mix(in srgb, var(--gold) 75%, #000 25%));
-  color: var(--on-accent); border: 1px solid var(--gold-2); border-radius: 3px; padding: .45em 1em; cursor: pointer; white-space: nowrap;
-  box-shadow: 0 1px 0 rgba(255,255,255,.25) inset, 0 2px 6px rgba(0,0,0,.35);
+  font: 400 15px/1.25 var(--display); background: linear-gradient(var(--blood), var(--blood-2));
+  color: var(--on-accent); border: 1px solid var(--blood-2); border-radius: var(--radius); padding: .45em 1em; cursor: pointer; white-space: nowrap;
 }
-button:hover { filter: brightness(1.08); }
+button:hover { filter: brightness(1.15); }
 button.ghost { background: var(--panel-2); color: var(--text); border: 1px solid var(--line-2); box-shadow: none; }
 button.ghost:hover { border-color: var(--gold); color: var(--gold-2); }
 button:disabled { opacity: .55; cursor: progress; }
@@ -37,33 +35,56 @@ textarea { font-family: var(--mono); font-size: 12px; min-height: 90px; resize: 
 select option { background: var(--panel); }
 h1, h2, h3, h4 { text-wrap: balance; }
 
-/* character bar */
-body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--bg-2); }
-header {
-  position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5;
-  background: linear-gradient(180deg, var(--bg-2), color-mix(in srgb, var(--bg-2) 92%, transparent));
-  border-bottom: 1px solid var(--line-2); box-shadow: 0 1px 0 color-mix(in srgb, var(--gold) 25%, transparent);
-  padding-block: 8px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
-  display: flex; gap: 12px; align-items: center; flex-wrap: wrap; backdrop-filter: blur(6px);
-}
-header h1 { font-family: var(--display); font-size: 18px; margin: 0; letter-spacing: 1px; color: var(--gold); font-weight: 700; }
-header h1 span { color: var(--r-unique); }
-.badge { display: inline-flex; gap: 10px; align-items: baseline; flex-wrap: wrap; font-size: 14px; color: var(--muted); }
+/* the lintel */
+header { position: relative; max-width: 1500px; margin: 0 auto; padding: 128px max(34px, env(safe-area-inset-right, 0px)) 8px max(34px, env(safe-area-inset-left, 0px));
+  display: grid; grid-template-columns: minmax(0, 1fr) 236px minmax(0, 1fr); min-height: 206px; align-items: start; }
+.lintel { position: absolute; inset: 34px 20px auto; height: 82px; background: var(--line-2);
+  clip-path: polygon(0 24px, 10px 24px, 10px 12px, 22px 12px, 22px 0, calc(100% - 22px) 0, calc(100% - 22px) 12px, calc(100% - 10px) 12px,
+    calc(100% - 10px) 24px, 100% 24px, 100% 58px, calc(100% - 10px) 58px, calc(100% - 10px) 70px, calc(100% - 22px) 70px,
+    calc(100% - 22px) 100%, 22px 100%, 22px 70px, 10px 70px, 10px 58px, 0 58px); }
+.lintel::before { content: ""; position: absolute; inset: 2px; clip-path: inherit;
+  background: var(--grain), linear-gradient(var(--stone-hi), var(--stone-hi)) 0 5px / 100% 1px no-repeat,
+    var(--fret) 50% 60px / 44px 18px repeat-x, linear-gradient(var(--carve), var(--carve)) 0 57px / 100% 2px no-repeat,
+    linear-gradient(var(--stone-1), var(--stone-2) 34%, var(--stone-3) 68%, var(--stone-2)); }
+.crown { position: absolute; left: 50%; top: 14px; width: 430px; height: 22px; margin-left: -215px;
+  background: var(--grain), linear-gradient(var(--stone-1), var(--stone-2));
+  clip-path: polygon(0 100%, 0 70%, 24px 70%, 24px 40%, 54px 40%, 54px 0, calc(100% - 54px) 0, calc(100% - 54px) 40%, calc(100% - 24px) 40%, calc(100% - 24px) 70%, 100% 70%, 100% 100%); }
+nav.main { position: absolute; inset: 42px 48px auto; height: 48px; display: grid; grid-template-columns: 1fr 1fr 250px 1fr 1fr; align-items: center; }
+nav.main button { background: none; border: 0; height: 48px; padding: 0 6px; font: 400 21px/1 var(--display); color: var(--gold); }
+nav.main button:nth-child(3) { grid-column: 4; }
+nav.main button:hover { color: var(--gold-2); filter: none; }
+nav.main button.on { color: var(--text); }
+:root:not([data-theme="light"]) nav.main button { text-shadow: 0 2px 0 var(--carve); }
+:root:not([data-theme="light"]) nav.main button.on { text-shadow: 0 2px 0 var(--carve), 0 0 16px var(--blood-hi); }
+:root[data-theme="light"] nav.main button.on { box-shadow: inset 0 -3px 0 var(--blood); }
+.idol { position: absolute; left: 50%; top: 2px; width: 232px; height: 200px; margin-left: -116px; padding: 0; background: none; border: 0; }
+.idol:hover { filter: none; }
+.idol svg { width: 100%; height: 100%; display: block; overflow: visible; filter: drop-shadow(0 8px 8px rgba(0, 0, 0, .6)); }
+.idol .ruby { transition: fill .25s; }
+.idol:hover .ruby { fill: #ff7a89; }
+.idol.lit .ruby { animation: lit 1.1s ease-out; }
+@keyframes lit { 0%, 60% { fill: #ffd9a0; } }
+.state { grid-column: 3; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 4px 6px; color: var(--muted); }
+.state span { padding-right: 6px; }
+.state button, .state button:hover { background: none; border-color: transparent; }
+.state button { color: var(--gold); font: 400 15px/1.2 var(--sans); padding: 5px 6px; }
+.state button:hover, .state button[aria-expanded=true] { color: var(--gold-2); border-color: var(--line-2); filter: none; }
+.state .bad { color: var(--bad); }
+.badge { display: inline-flex; gap: 10px; align-items: baseline; flex-wrap: wrap; font-size: 15px; color: var(--muted); }
 .badge b { color: var(--text); font-variant-numeric: tabular-nums; }
-.badge .asc { font-family: var(--display); color: var(--gold-2); font-weight: 600; }
+.badge .asc { font-family: var(--display); color: var(--gold-2); }
 .badge .stat { border-left: 1px solid var(--line-2); padding-left: 10px; }
 .spacer { flex: 1; }
-main { max-width: 1220px; margin: 0 auto; padding-block: 16px 40px;
+/* opened from the header (or by a page that needs a build): closed means gone */
+#loadPanel:not([open]), #dataPanel:not([open]), #buildPanel[hidden] { display: none; }
+main { max-width: 1280px; margin: 0 auto; padding-block: 6px 40px;
   padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
 
-/* panels: dark stash frames with a thin gold inner line */
-.panel { position: relative; background: linear-gradient(180deg, var(--panel), color-mix(in srgb, var(--panel) 85%, var(--bg)));
-  border: 1px solid var(--line-2); border-radius: var(--radius); box-shadow: var(--shadow), inset 0 0 0 1px color-mix(in srgb, var(--gold) 10%, transparent);
-  padding: 14px 16px; margin-bottom: 14px; min-width: 0; }
-.panel h2 { font-family: var(--display); font-size: 16px; letter-spacing: .6px; margin: 0 0 10px; color: var(--gold); font-weight: 600;
-  display: flex; align-items: center; gap: 10px; }
+/* panels: the slabs of soe.css */
+.panel { position: relative; }
+.panel h2 { font: 400 19px/1.25 var(--display); margin: 0 0 10px; color: var(--gold); display: flex; align-items: center; gap: 10px; }
 .panel h2::after { content: ""; flex: 1; height: 1px; background: linear-gradient(90deg, var(--line-2), transparent); }
-.panel h3 { font-family: var(--display); font-size: 13.5px; letter-spacing: .5px; margin: 16px 0 6px; color: var(--gold-2); font-weight: 600; }
+.panel h3 { font: 400 16px/1.25 var(--display); margin: 16px 0 6px; color: var(--gold-2); }
 details.panel > summary { cursor: pointer; list-style: none; }
 details.panel > summary::-webkit-details-marker { display: none; }
 details.panel > summary b { font-family: var(--display); color: var(--gold); letter-spacing: .5px; }
@@ -75,32 +96,30 @@ details.panel[open] > summary::before { transform: rotate(90deg); }
 .goals label b { color: var(--gold-2); }
 .goals input[type=range] { width: 100%; accent-color: var(--gold); }
 
-/* tabs */
-nav.tabs { display: flex; gap: 2px; overflow-x: auto; margin: 0 0 16px; scrollbar-width: thin; border-top: 2px solid var(--gold);
-  border-bottom: 1px solid var(--line-2); background: linear-gradient(180deg, color-mix(in srgb, var(--gold) 7%, transparent), transparent); padding: 2px 4px 0; }
-/* two rows: stash-style group tabs, then the open group's pages as quieter text tabs */
-nav.groups { display: flex; gap: 3px; flex-wrap: wrap; margin: 6px 0 0; padding: 0 2px; }
-nav.groups button { background: linear-gradient(180deg, var(--panel-2), var(--panel)); color: var(--muted);
-  border: 1px solid var(--line-2); border-bottom: 0; border-radius: 4px 4px 0 0; padding: .5em 1.3em;
-  font: 600 14px/1 var(--display); letter-spacing: .04em; box-shadow: none; cursor: pointer; }
-nav.groups button:hover { color: var(--gold-2); filter: none; }
-nav.groups button.on { color: var(--on-accent); border-color: var(--gold-2);
-  background: linear-gradient(180deg, color-mix(in srgb, var(--gold) 92%, #fff 8%), color-mix(in srgb, var(--gold) 74%, #000 26%));
-  box-shadow: 0 1px 0 rgba(255,255,255,.22) inset; }
-nav.tabs button[hidden] { display: none !important; }
-nav.tabs button { background: transparent; color: var(--muted); border: 1px solid transparent; border-bottom: 0; box-shadow: none;
-  border-radius: 3px 3px 0 0; font-size: 14.5px; padding: .5em 1.05em; }
-nav.tabs button:hover { color: var(--gold-2); filter: none; }
-nav.groups button { display: inline-flex; align-items: center; gap: 8px; --ico: 24px; }
-nav.groups button.on .ico { border-color: #6b5130; }
+/* the open group's pages, left of the idol */
+nav.tabs { grid-column: 1; display: flex; flex-wrap: wrap; gap: 2px; min-width: 0; }
+nav.tabs button, nav.tabs button.on { background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0;
+  color: var(--muted); font: 400 16px/1.2 var(--sans); padding: 5px 9px; }
 nav.tabs button.has-icon { display: inline-flex; align-items: center; gap: 7px; --ico: 20px; }
+nav.tabs button[hidden] { display: none !important; }
+nav.tabs button:hover { color: var(--text); filter: none; }
+nav.tabs button.on { color: var(--text); border-bottom-color: var(--blood-hi); }
 nav.tabs button.has-icon::before { opacity: .75; }
 nav.tabs button.on.has-icon::before, nav.tabs button.has-icon:hover::before { opacity: 1; }
-nav.tabs button.on { background: transparent; color: var(--gold-2); border-color: transparent; box-shadow: inset 0 -2px 0 var(--gold-2); }
+@media (max-width: 1000px) {
+  header { grid-template-columns: minmax(0, 1fr) 200px minmax(0, 1fr); padding-inline: 24px; }
+  nav.main { grid-template-columns: 1fr 1fr 210px 1fr 1fr; inset-inline: 30px; } nav.main button { font-size: 17px; white-space: normal; }
+}
+@media (max-width: 760px) {
+  header { display: block; padding: 310px 16px 8px; } .lintel { top: 94px; } .crown { width: 250px; margin-left: -125px; top: 74px; } .idol { top: 22px; }
+  nav.main { top: 224px; inset-inline: 16px; height: auto; grid-template-columns: 1fr 1fr; } nav.main button { height: 40px; }
+  nav.main button:nth-child(3) { grid-column: auto; } :root:not([data-theme="light"]) nav.main button { text-shadow: none; }
+  nav.tabs { flex-wrap: nowrap; overflow-x: auto; } nav.tabs button { flex: none; } .state { justify-content: flex-start; margin-top: 6px; }
+}
 
 .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
 .tile { background: var(--panel-2); border: 1px solid var(--line); border-radius: 3px; padding: 10px 12px; }
-.tile .k { font-size: 12.5px; color: var(--muted); text-transform: uppercase; letter-spacing: .6px; }
+.tile .k { font-size: 14px; color: var(--muted); }
 .tile .v { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--text); }
 .gauge { display: grid; grid-template-columns: 90px 1fr 60px; gap: 8px; align-items: center; margin: 5px 0; font-size: 13.5px; }
 .bar { height: 10px; background: var(--bg-2); border: 1px solid var(--line); border-radius: 2px; overflow: hidden; position: relative; }
@@ -108,7 +127,7 @@ nav.tabs button.on { background: transparent; color: var(--gold-2); border-color
 .bar .cap { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--text); opacity: .5; }
 table { width: 100%; border-collapse: collapse; font-size: 14px; }
 th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
-th { color: var(--gold); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .6px; font-family: var(--sans); }
+th { color: var(--gold); font: 400 14px/1.3 var(--display); }
 tr:hover td { background: color-mix(in srgb, var(--gold) 4%, transparent); }
 td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .tablewrap { overflow-x: auto; }
@@ -135,11 +154,11 @@ code { font-family: var(--mono); font-size: .9em; background: var(--bg-2); paddi
 .grid2 > * { min-width: 0; }
 
 /* in-game item tooltip */
-.tip { background: rgba(8, 6, 5, .96); border: 1px solid var(--tc, var(--r-normal)); text-align: center; font-size: 14px; min-width: 0;
+.tip { background: #0c1110; border: 1px solid var(--tc, var(--r-normal)); text-align: center; font-size: 14px; min-width: 0;
   box-shadow: 0 6px 20px rgba(0,0,0,.5); color: #b7b0a3; }
-:root[data-theme="light"] .tip { background: #1b1612; }
+:root[data-theme="light"] .tip { background: #141c1a; }
 .tip .th { position: relative; padding: 6px 10px 5px; background: linear-gradient(180deg, color-mix(in srgb, var(--tc) 30%, #000), color-mix(in srgb, var(--tc) 12%, #000));
-  border-bottom: 1px solid color-mix(in srgb, var(--tc) 60%, #000); color: var(--tc); font-family: var(--display); font-weight: 600; line-height: 1.2; }
+  border-bottom: 1px solid color-mix(in srgb, var(--tc) 60%, #000); color: var(--tc); font-family: var(--display); font-weight: 400; line-height: 1.2; }
 .tip .th .nm { font-size: 15.5px; overflow-wrap: anywhere; } .tip .th .bs { font-size: 13.5px; }
 .tip .tb { padding: 6px 10px 8px; display: grid; gap: 1px; }
 .tip .ln { color: #8888ff; overflow-wrap: anywhere; }
@@ -161,16 +180,16 @@ code { font-family: var(--mono); font-size: .9em; background: var(--bg-2); paddi
 .verdict.no { color: var(--bad); }
 .craftgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr)); gap: 8px; }
 .craftgrid > div { border: 1px solid var(--line); background: var(--panel-2); border-radius: 3px; padding: 8px 10px; }
-.craftgrid b { font-family: var(--display); color: var(--gold-2); font-weight: 600; }
+.craftgrid b { font-family: var(--display); color: var(--gold-2); font-weight: 400; }
 tr.first td { background: color-mix(in srgb, var(--good) 13%, transparent); }
 
 /* craft recipe */
 .recipe { display: grid; gap: 0; counter-reset: st; }
 .recipe .st { display: grid; grid-template-columns: 30px 48px 1fr auto; gap: 10px; align-items: center; padding: 8px 0; border-bottom: 1px dashed var(--line); }
-.recipe .st::before { counter-increment: st; content: counter(st); font-family: var(--display); color: var(--gold); font-weight: 700; font-size: 17px; text-align: center; }
+.recipe .st::before { counter-increment: st; content: counter(st); font-family: var(--display); color: var(--gold); font-weight: 400; font-size: 17px; text-align: center; }
 .recipe .st.tip-step::before { content: "?"; color: var(--muted); }
 .recipe .st img { width: 44px; height: 44px; object-fit: contain; }
-.recipe .st .t { font-family: var(--display); color: var(--gold-2); font-weight: 600; }
+.recipe .st .t { font-family: var(--display); color: var(--gold-2); font-weight: 400; }
 .recipe .st .price { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 13.5px; white-space: nowrap; }
 .odds { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
 .odds .o { background: var(--bg-2); border: 1px solid var(--line); padding: 6px 12px; border-radius: 3px; text-align: center; }
@@ -203,13 +222,14 @@ tr.first td { background: color-mix(in srgb, var(--good) 13%, transparent); }
 @media (prefers-reduced-motion: reduce) { .busy { animation-duration: 3s; } * { transition: none !important; } }
 .step { display: flex; gap: 12px; border: 1px solid var(--line); border-radius: 3px; padding: 10px 12px; margin: 8px 0; background: var(--panel-2); }
 .stepn { flex: none; width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--gold); color: var(--gold-2); display: grid; place-items: center;
-  font-weight: 700; font-family: var(--display); }
-.treebox { position: relative; height: 560px; border-radius: 3px; overflow: hidden; border: 1px solid var(--line-2); touch-action: none; background: #070605; }
+  font-weight: 400; font-family: var(--display); }
+.treebox { position: relative; height: 560px; border-radius: 3px; overflow: hidden; border: 1px solid var(--line-2); touch-action: none; background: #0a0f0e; }
 .treebox canvas { display: block; cursor: grab; }
-.treetip { position: absolute; display: none; max-width: 260px; background: rgba(8,6,5,.96); color: #d8cdb8; border: 1px solid var(--gold); border-radius: 2px; padding: 6px 8px; font-size: 13px; box-shadow: var(--shadow); pointer-events: none; }
+.treetip { position: absolute; display: none; max-width: 260px; background: #0c1110; color: #d8cdb8; border: 1px solid var(--gold); border-radius: 2px; padding: 6px 8px; font-size: 13px; box-shadow: var(--shadow); pointer-events: none; }
 .market { border-left: 3px solid var(--info); padding: 6px 10px; margin-top: 6px; background: var(--bg-2); border-radius: 2px; }
 .empty { text-align: center; padding: 34px 10px; color: var(--muted); }
-.empty b { font-family: var(--display); color: var(--gold); font-size: 18px; display: block; margin-bottom: 6px; }
+.empty::before { content: ""; display: block; height: 132px; margin: 0 auto 14px; background: url(/static/idol.svg) center / contain no-repeat; }
+.empty b { font-family: var(--display); font-weight: 400; color: var(--gold); font-size: 24px; display: block; margin-bottom: 6px; }
 .aiAnswer p { margin: 6px 0; max-width: 75ch; } .aiAnswer h3 { color: var(--gold-2); }
 /* quick check-up cards */
 .qcards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); gap: 10px; }
@@ -258,47 +278,14 @@ button.basebtn small { display: block; color: var(--muted); font-size: 12px; }
   .gauge { grid-template-columns: 70px 1fr 48px; }
   .tile .v { font-size: 18px; } th, td { padding: 5px 6px; }
   .recipe .st { grid-template-columns: 24px 40px 1fr; } .recipe .st .price { grid-column: 3; }
-  header h1 { font-size: 16px; }
 }
 </style>
 </head>
 <body>
 <header>
-  <h1>Slop of <span>Exile</span> Toolkit</h1>
-  <span id="buildBadge" class="badge" data-pl="brak buildu">no build</span>
-  <span class="spacer"></span>
-  <label class="small muted" id="mainSkillWrap" style="display:none"><span data-pl="Główny skill:">Main skill:</span> <select id="mainSkill" style="width:auto;padding:.3em .5em"></select></label>
-  <button class="ghost" id="btnSync" title="Fetch the character from poe.ninja again" data-pl-title="Pobierz postać jeszcze raz z poe.ninja" data-pl="⟳ Synchronizuj" style="display:none">⟳ Sync</button>
-  <button class="ghost" id="btnExport" title="Copy the build code for PoB" data-pl-title="Skopiuj kod buildu do PoB" data-pl="Kod PoB">PoB code</button>
-  <button class="ghost" id="btnReset" title="Undo applied changes" data-pl-title="Cofnij zastosowane zmiany">Reset</button>
-  <button class="ghost" id="btnLang" title="Język: polski / Language: English" aria-label="Language">PL</button>
-  <button class="ghost" id="btnTheme" title="Light / dark theme" data-pl-title="Jasny / ciemny motyw" aria-label="Theme">◐</button>
-</header>
-<main>
-  <details class="panel" id="dataPanel">
-    <summary><b data-pl="Dane i aktualizacje">Data and updates</b> <span id="dataBadge" class="small"></span></summary>
-    <div id="dataBody" style="margin-top:8px"><span class="busy"></span></div>
-  </details>
-  <details class="panel" id="loadPanel" open>
-    <summary><b data-pl="Wczytaj build">Load a build</b> <span id="kbInfo" class="muted small"></span></summary>
-    <textarea id="code" style="margin-top:10px" placeholder="Paste a Path of Building code (Import/Export → Generate → Copy) or XML" data-pl-ph="Wklej kod z Path of Building (Import/Export → Generate → Copy) albo XML"></textarea>
-    <div class="row" style="margin-top:8px">
-      <button id="btnLoad" data-pl="Wczytaj">Load</button>
-    </div>
-    <p class="muted small" data-pl="Postać z poe.ninja: otwórz ją na poe.ninja w przeglądarce, użyj eksportu do Path of Building i wklej kod wyżej. Aplikacje nie mogą pobierać postaci z poe.ninja (ich zasady API).">A character from poe.ninja: open it on poe.ninja in your browser, use its Path of Building export and paste the code above. Apps may not fetch characters from poe.ninja (their API rules).</p>
-  </details>
-
-  <section class="panel">
-    <div class="goals">
-      <div><label><span data-pl="Obrażenia">Damage</span> <b id="gDamageV">2</b></label><input id="gDamage" type="range" min="0" max="3" step="0.5" value="2"></div>
-      <div><label><span data-pl="Przetrwanie">Survival</span> <b id="gSurviveV">2</b></label><input id="gSurvive" type="range" min="0" max="3" step="0.5" value="2"></div>
-      <div><label><span data-pl="Prędkość ruchu">Movement speed</span> <b id="gSpeedV">1</b></label><input id="gSpeed" type="range" min="0" max="3" step="0.5" value="1"></div>
-      <div><label>Mana <b id="gManaV">1</b></label><input id="gMana" type="range" min="0" max="3" step="0.5" value="1"></div>
-      <div><label for="gBudget"><span data-pl="Budżet (divine)">Budget (divine)</span> <span class="muted" data-pl="puste = bez limitu">empty = no limit</span></label><input id="gBudget" type="text" inputmode="decimal" placeholder="e.g. 5" data-pl-ph="np. 5"></div>
-    </div>
-  </section>
-
-  <nav class="groups" id="groups"></nav>
+  <div class="crown"></div><div class="lintel"></div>
+  <nav class="main" id="groups"></nav>
+  <button class="idol" id="idol" aria-label="Slop of Exile Toolkit"></button>
   <nav class="tabs" id="tabs">
     <button data-tab="assistant" class="on" data-pl="Asystent">Assistant</button>
     <button data-tab="gear">Gear</button>
@@ -323,6 +310,48 @@ button.basebtn small { display: block; color: var(--muted); font-size: 12px; }
     <button data-tab="combo" data-pl="Synergie">Synergies</button>
     <button data-tab="search" data-pl="Szukaj">Search</button>
   </nav>
+  <div class="state">
+    <span id="buildMini" data-pl="brak buildu">no build</span>
+    <button id="btnBuild" aria-expanded="false" aria-controls="loadPanel" data-pl="Zmień build">Change build</button>
+    <button id="btnData" aria-expanded="false" aria-controls="dataPanel"><span id="dataWord" data-pl="Dane" style="padding:0">Data</span> <span id="dataDot" style="padding:0"></span></button>
+    <button id="btnLang" title="Język: polski / Language: English" aria-label="Language">PL</button>
+    <button id="btnTheme" title="Light / dark theme" data-pl-title="Jasny / ciemny motyw" aria-label="Theme">◐</button>
+  </div>
+</header>
+<main>
+  <details class="panel" id="dataPanel">
+    <summary><b data-pl="Dane i aktualizacje">Data and updates</b> <span id="dataBadge" class="small"></span></summary>
+    <div id="dataBody" style="margin-top:8px"><span class="busy"></span></div>
+  </details>
+  <details class="panel" id="loadPanel">
+    <summary><b data-pl="Wczytaj build">Load a build</b> <span id="kbInfo" class="muted small"></span></summary>
+    <textarea id="code" style="margin-top:10px" placeholder="Paste a Path of Building code (Import/Export → Generate → Copy) or XML" data-pl-ph="Wklej kod z Path of Building (Import/Export → Generate → Copy) albo XML"></textarea>
+    <div class="row" style="margin-top:8px">
+      <button id="btnLoad" data-pl="Wczytaj">Load</button>
+    </div>
+    <p class="muted small" data-pl="Postać z poe.ninja: otwórz ją na poe.ninja w przeglądarce, użyj eksportu do Path of Building i wklej kod wyżej. Aplikacje nie mogą pobierać postaci z poe.ninja (ich zasady API).">A character from poe.ninja: open it on poe.ninja in your browser, use its Path of Building export and paste the code above. Apps may not fetch characters from poe.ninja (their API rules).</p>
+  </details>
+
+  <section class="panel" id="buildPanel" hidden>
+    <div class="row">
+      <span id="buildBadge" class="badge"></span>
+      <span class="spacer"></span>
+      <label class="small muted" id="mainSkillWrap" style="display:none"><span data-pl="Główny skill:">Main skill:</span> <select id="mainSkill" style="width:auto;padding:.3em .5em"></select></label>
+      <button class="ghost" id="btnSync" style="display:none" data-pl="⟳ Synchronizuj">⟳ Sync</button>
+      <button class="ghost" id="btnExport" title="Copy the build code for PoB" data-pl-title="Skopiuj kod buildu do PoB" data-pl="Kod PoB">PoB code</button>
+      <button class="ghost" id="btnReset" title="Undo applied changes" data-pl-title="Cofnij zastosowane zmiany">Reset</button>
+    </div>
+    <div id="goalsBox" style="margin-top:12px">
+    <div class="goals">
+      <div><label><span data-pl="Obrażenia">Damage</span> <b id="gDamageV">2</b></label><input id="gDamage" type="range" min="0" max="3" step="0.5" value="2"></div>
+      <div><label><span data-pl="Przetrwanie">Survival</span> <b id="gSurviveV">2</b></label><input id="gSurvive" type="range" min="0" max="3" step="0.5" value="2"></div>
+      <div><label><span data-pl="Prędkość ruchu">Movement speed</span> <b id="gSpeedV">1</b></label><input id="gSpeed" type="range" min="0" max="3" step="0.5" value="1"></div>
+      <div><label>Mana <b id="gManaV">1</b></label><input id="gMana" type="range" min="0" max="3" step="0.5" value="1"></div>
+      <div><label for="gBudget"><span data-pl="Budżet (divine)">Budget (divine)</span> <span class="muted" data-pl="puste = bez limitu">empty = no limit</span></label><input id="gBudget" type="text" inputmode="decimal" placeholder="e.g. 5" data-pl-ph="np. 5"></div>
+    </div>
+    </div>
+  </section>
+
   <div id="view"></div>
   <p class="muted small" style="text-align:center;margin-top:28px" data-pl="Ten produkt nie jest w żaden sposób powiązany z Grinding Gear Games ani przez nie wspierany. Grafiki przedmiotów: Grinding Gear Games, przez poe2db.">This product isn't affiliated with or endorsed by Grinding Gear Games in any way. Item art: Grinding Gear Games, via poe2db.</p>
 </main>
@@ -985,7 +1014,7 @@ function treeView(box, data, opts = {}) {
   for (const n of nodes) { minX = Math.min(minX, n.x); maxX = Math.max(maxX, n.x); minY = Math.min(minY, n.y); maxY = Math.max(maxY, n.y); }
   let scale = 1, ox = 0, oy = 0;
   // fixed colours: the tree always sits on a dark canvas, and taken nodes must stand out from the rest
-  const C = {bg: "#070605", line: "#2b2620", node: "#4d463d", taken: "#ffcf5a", takenLine: "#e0a83a",
+  const C = {bg: "#0a0f0e", line: "#27312d", node: "#48564f", taken: "#ffcf5a", takenLine: "#e0a83a",
              set2: "#c58adf", path: "#5fb8ff", target: "#ffffff"};
   function fit() {
     const w = box.clientWidth, h = box.clientHeight, dpr = devicePixelRatio || 1;
@@ -1263,52 +1292,52 @@ async function slotView(slot) {
 
 // ---------------------------------------------------------------- regex (its own page, shown in the tab)
 views.regex = async el => {
-  el.innerHTML = `<iframe src="/regex" title="Regex" style="width:100%;height:calc(100vh - 170px);min-height:560px;border:0;border-radius:6px;background:var(--bg)"></iframe>`;
+  el.innerHTML = `<iframe src="/regex" title="Regex" style="width:100%;height:calc(100vh - 232px);min-height:560px;border:0;border-radius:6px;background:var(--bg)"></iframe>`;
 };
 
 views.campaign = async el => {
-  el.innerHTML = `<iframe src="/overlay/campaign?full=1" title="Campaign" style="width:100%;height:calc(100vh - 170px);min-height:560px;border:0;border-radius:6px;background:var(--bg)"></iframe>`;
+  el.innerHTML = `<iframe src="/overlay/campaign?full=1" title="Campaign" style="width:100%;height:calc(100vh - 232px);min-height:560px;border:0;border-radius:6px;background:var(--bg)"></iframe>`;
 };
 
 views.sim = async el => {
   const q = state.simBase ? `?base=${encodeURIComponent(state.simBase)}&ilvl=${state.simIlvl || 82}&want=${encodeURIComponent(JSON.stringify(state.simWant || []))}` : "";
   state.simBase = null; state.simWant = null;
-  el.innerHTML = `<iframe src="/overlay/sim${q}" title="Simulator" style="width:100%;height:calc(100vh - 170px);min-height:620px;border:0;border-radius:6px;background:var(--bg)"></iframe>`;
+  el.innerHTML = `<iframe src="/overlay/sim${q}" title="Simulator" style="width:100%;height:calc(100vh - 232px);min-height:620px;border:0;border-radius:6px;background:var(--bg)"></iframe>`;
 };
 
 views.economy = async el => {
-  el.innerHTML = `<iframe src="/overlay/economy" title="Economy" style="width:100%;height:calc(100vh - 170px);min-height:620px;border:0;border-radius:6px;background:var(--bg)"></iframe>`;
+  el.innerHTML = `<iframe src="/overlay/economy" title="Economy" style="width:100%;height:calc(100vh - 232px);min-height:620px;border:0;border-radius:6px;background:var(--bg)"></iframe>`;
 };
 
 views.filter = async el => {
-  el.innerHTML = `<iframe src="/overlay/filter" title="Loot filter" style="width:100%;height:calc(100vh - 170px);min-height:620px;border:0;border-radius:6px;background:var(--bg)"></iframe>`;
+  el.innerHTML = `<iframe src="/overlay/filter" title="Loot filter" style="width:100%;height:calc(100vh - 232px);min-height:620px;border:0;border-radius:6px;background:var(--bg)"></iframe>`;
 };
 
 views.upgrade = async el => {
-  el.innerHTML = `<iframe src="/overlay/upgrade" title="Quick Upgrade" style="width:100%;height:calc(100vh - 170px);min-height:620px;border:0;border-radius:6px;background:var(--bg)"></iframe>`;
+  el.innerHTML = `<iframe src="/overlay/upgrade" title="Quick Upgrade" style="width:100%;height:calc(100vh - 232px);min-height:620px;border:0;border-radius:6px;background:var(--bg)"></iframe>`;
 };
 
 views.instill = async el => {
-  el.innerHTML = `<iframe src="/overlay/instill" title="Instilling" style="width:100%;height:calc(100vh - 170px);min-height:620px;border:0;border-radius:6px;background:var(--bg)"></iframe>`;
+  el.innerHTML = `<iframe src="/overlay/instill" title="Instilling" style="width:100%;height:calc(100vh - 232px);min-height:620px;border:0;border-radius:6px;background:var(--bg)"></iframe>`;
 };
 
 views.well = async el => {
-  el.innerHTML = `<iframe src="/overlay/well" title="Well of Souls" style="width:100%;height:calc(100vh - 170px);min-height:620px;border:0;border-radius:6px;background:var(--bg)"></iframe>`;
+  el.innerHTML = `<iframe src="/overlay/well" title="Well of Souls" style="width:100%;height:calc(100vh - 232px);min-height:620px;border:0;border-radius:6px;background:var(--bg)"></iframe>`;
 };
 
 views.notes = async el => {
-  el.innerHTML = `<iframe src="/overlay/notes" title="Notes" style="width:100%;height:calc(100vh - 170px);min-height:560px;border:0;border-radius:6px;background:var(--bg)"></iframe>`;
+  el.innerHTML = `<iframe src="/overlay/notes" title="Notes" style="width:100%;height:calc(100vh - 232px);min-height:560px;border:0;border-radius:6px;background:var(--bg)"></iframe>`;
 };
 views.guides = async el => {
-  el.innerHTML = `<iframe src="/overlay/guides" title="Guides" style="width:100%;height:calc(100vh - 170px);min-height:620px;border:0;border-radius:6px;background:var(--bg)"></iframe>`;
+  el.innerHTML = `<iframe src="/overlay/guides" title="Guides" style="width:100%;height:calc(100vh - 232px);min-height:620px;border:0;border-radius:6px;background:var(--bg)"></iframe>`;
 };
 
 views.links = async el => {
-  el.innerHTML = `<iframe src="/overlay/links" title="Links" style="width:100%;height:calc(100vh - 170px);min-height:560px;border:0;border-radius:6px;background:var(--bg)"></iframe>`;
+  el.innerHTML = `<iframe src="/overlay/links" title="Links" style="width:100%;height:calc(100vh - 232px);min-height:560px;border:0;border-radius:6px;background:var(--bg)"></iframe>`;
 };
 
 views.hotkeys = async el => {
-  el.innerHTML = `<iframe src="/overlay/settings" title="Hotkeys" style="width:100%;height:calc(100vh - 170px);min-height:560px;border:0;border-radius:6px;background:var(--bg)"></iframe>`;
+  el.innerHTML = `<iframe src="/overlay/settings" title="Hotkeys" style="width:100%;height:calc(100vh - 232px);min-height:560px;border:0;border-radius:6px;background:var(--bg)"></iframe>`;
 };
 
 // ---------------------------------------------------------------- shell
@@ -1332,14 +1361,26 @@ api("/api/ui_icons").then(m => {
 }).catch(() => {});
 function syncGroups() {
   const g = (GROUPS.find(x => x[2].includes(state.tab)) || GROUPS[0]);
-  $("#groups").innerHTML = GROUPS.map(([id, l]) => `<button data-group="${id}" class="${id === g[0] ? "on" : ""}">${UI_ICONS.groups[id] ? `<span class="ico"><img src="${uiIcon(UI_ICONS.groups[id])}" alt=""></span>` : ""}${esc(T(...l))}</button>`).join("");
+  $("#groups").innerHTML = GROUPS.map(([id, l]) => `<button data-group="${id}" class="${id === g[0] ? "on" : ""}">${esc(T(...l))}</button>`).join("");
   document.querySelectorAll("#tabs button").forEach(b => { b.hidden = !g[2].includes(b.dataset.tab); });
+}
+// pages that work without a build; pages that read the goal sliders (every view that calls goals())
+const NO_BUILD = ["search", "craft", "regex", "campaign", "hotkeys", "sim", "economy", "filter", "well", "notes", "links", "guides"];
+const GOAL_TABS = ["assistant", "checkup", "skills", "tree", "plan", "combo", "gear", "craft"];
+function syncPanels() {  // the build, its goals and the loader only where they are needed
+  const needsBuild = !state.loaded && !NO_BUILD.includes(state.tab);
+  $("#goalsBox").hidden = !GOAL_TABS.includes(state.tab);
+  $("#buildPanel").hidden = !state.loaded || !(GOAL_TABS.includes(state.tab) || state.tab === "overview");
+  $("#loadPanel").open = needsBuild || !!state.buildOpen;
+  $("#btnBuild").textContent = state.loaded ? T("Change build", "Zmień build") : T("Load a build", "Wczytaj build");
+  $("#btnBuild").setAttribute("aria-expanded", $("#loadPanel").open);
 }
 async function render() {
   const el = $("#view");
   document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === state.tab));
   syncGroups();
-  if (!state.loaded && !["search", "craft", "regex", "campaign", "hotkeys", "sim", "economy", "filter", "well", "notes", "guides"].includes(state.tab)) { el.innerHTML = `<div class="panel empty"><b>${T("Welcome, exile", "Witaj, wygnańcze")}</b>${T("Paste a Path of Building code or import a character from poe.ninja.", "Wklej kod buildu z Path of Building albo zaimportuj postać z poe.ninja.")}</div>`; return; }
+  syncPanels();
+  if (!state.loaded && !NO_BUILD.includes(state.tab)) { el.innerHTML = `<div class="panel empty"><b>${T("Welcome, exile", "Witaj, wygnańcze")}</b>${T("Paste a Path of Building code above to start. The other groups work without a build.", "Wklej wyżej kod z Path of Building, żeby zacząć. Pozostałe działy mają narzędzia, które działają bez buildu.")}</div>`; return; }
   el.innerHTML = `<div class="panel"><span class="busy"></span> ${T("Calculating in Path of Building…", "Liczę w Path of Building…")}</div>`;
   try { await views[state.tab](el); } catch (e) { el.innerHTML = `<div class="panel"><b class="neg">${T("Error", "Błąd")}:</b> ${esc(e.message)}</div>`; }
 }
@@ -1350,7 +1391,7 @@ async function refreshBadge() {
   state.overview = null;
   $("#kbInfo").textContent = s.kb && s.kb.pob_version ? `· ${T("game data", "dane gry")}: PoB ${s.kb.pob_version}, ${T("tree", "drzewko")} ${s.kb.tree_version}${s.poe2db && s.poe2db.pages ? `, ${T("mods", "mody")}: poe2db (${s.poe2db.fetched})` : ""}` : T("· no knowledge base: run soe kb build", "· brak bazy wiedzy: uruchom soe kb build");
   api("/api/prices").then(p => { state.exPerDiv = p.status.divine_in_exalted; $("#kbInfo").textContent += ` · ${T("prices", "ceny")}: ${p.status.league}, 1 div = ${fmt(p.status.divine_in_exalted)} ex` + (p.status.divine_offers_exalted ? ` (${T("average paid; in-game offers", "średnio zapłacone; oferty w grze")} ${p.status.divine_offers_exalted.join("–")})` : ""); }).catch(() => {});
-  $("#loadPanel").open = !s.loaded;
+  syncPanels();
   if (s.loaded) {
     const sk = await api("/api/skills");
     $("#mainSkillWrap").style.display = "";
@@ -1358,9 +1399,10 @@ async function refreshBadge() {
   }
   $("#btnSync").style.display = s.source ? "" : "none";
   if (s.source) $("#btnSync").title = `${s.source.account} / ${s.source.name} (${s.source.league}), poe.ninja: ${s.source.updated || "?"}`;
-  if (!s.loaded) $("#buildBadge").textContent = T("no build", "brak buildu");
+  if (!s.loaded) { $("#buildBadge").textContent = ""; $("#buildMini").textContent = T("no build", "brak buildu"); }
   if (s.loaded) {
     const m = s.summary;
+    $("#buildMini").textContent = `${m.ascendancy || m.class}, ${m.level} lvl`;
     $("#buildBadge").innerHTML = `<span class="asc">${esc(m.ascendancy || m.class)}</span><span>lvl <b>${m.level}</b></span>
       <span class="stat">${esc(m.main_skill)}</span><span class="stat">DPS <b>${fmt(m.MainDPS || m.CombinedDPS)}</b></span><span class="stat">EHP <b>${fmt(m.TotalEHP)}</b></span>
       <span class="stat">${T("Life", "Życie")} <b>${fmt(m.Life)}</b> · ES <b>${fmt(m.EnergyShield)}</b></span>`;
@@ -1379,10 +1421,28 @@ $("#groups").onclick = e => {
   if (g && !g[2].includes(state.tab)) { state.tab = g[2][0]; render(); }
 };
 $("#tabs").onclick = e => { const t = e.target.closest("button"); if (t) { state.tab = t.dataset.tab; render(); } };
+$("#btnBuild").onclick = () => {
+  state.buildOpen = !$("#loadPanel").open;
+  $("#loadPanel").open = state.buildOpen;
+  $("#btnBuild").setAttribute("aria-expanded", state.buildOpen);
+  if (state.buildOpen) $("#code").focus();
+};
+$("#btnData").onclick = () => { $("#dataPanel").open = !$("#dataPanel").open; };
+// the panels also close by their own title
+$("#loadPanel").addEventListener("toggle", () => { const o = $("#loadPanel").open; if (!o) state.buildOpen = false; $("#btnBuild").setAttribute("aria-expanded", o); });
+$("#dataPanel").addEventListener("toggle", () => $("#btnData").setAttribute("aria-expanded", $("#dataPanel").open));
+// the idol (one file for the header, empty pages and the app icon): inline here, so its eyes can light up
+fetch("/static/idol.svg").then(r => r.text()).then(svg => { $("#idol").innerHTML = svg; $("#idol svg").setAttribute("aria-hidden", "true"); }).catch(() => {});
+$("#idol").onclick = () => {
+  const el = $("#idol");
+  el.classList.remove("lit"); void el.offsetWidth; el.classList.add("lit");
+  toast(T("Oink.", "Chrum."));
+};
 $("#btnLoad").onclick = e => busy(e.target, async () => {
   const code = $("#code").value.trim();
   if (!code) return toast(T("Paste a build code.", "Wklej kod buildu."));
   await api("/api/load", {body: {code}});
+  state.buildOpen = false;
   await refreshBadge();
   $("#code").value = "";
   state.tab = "assistant";
@@ -1411,6 +1471,8 @@ $("#btnTheme").onclick = () => {
   const next = document.documentElement.dataset.theme === "light" ? "dark" : "light";  // dark is the default look
   document.documentElement.dataset.theme = next;
   try { localStorage.setItem("soe-theme", next); } catch {}
+  // an open tool page follows at once, without losing what is in it
+  document.querySelectorAll("#view iframe").forEach(f => { try { f.contentDocument.documentElement.dataset.theme = next; } catch {} });
 };
 for (const id of ["gDamage", "gSurvive", "gSpeed", "gMana"]) {
   $("#" + id).oninput = () => { $("#" + id + "V").textContent = $("#" + id).value; };
@@ -1442,6 +1504,11 @@ async function dataStatus() {
   const u = s.updater;
   $("#dataBadge").innerHTML = u.running ? `<span class="busy"></span> ${esc(u.step || T("updating", "aktualizuję"))}…`
     : s.ok ? `<span class="pos">${T("· all up to date", "· wszystko aktualne")}</span>` : `<span class="neg">· ${esc(s.todo.join(", "))}</span>`;
+  $("#dataDot").innerHTML = u.running ? `<span class="busy"></span>` : s.ok ? "✓" : `<span class="bad" style="padding:0">!</span>`;
+  const calm = s.ok || u.running;
+  $("#dataWord").textContent = calm ? T("Data", "Dane") : T("Check data", "Sprawdź dane");
+  $("#dataWord").classList.toggle("bad", !calm);
+  $("#btnData").title = u.running ? (u.step || T("updating", "aktualizuję")) : s.ok ? T("All up to date", "Wszystko aktualne") : s.todo.join(", ");
   const rows = [
     ["Path of Building", ok(s.pob.installed && !s.pob.update, `${esc(s.pob.pinned || "?")}${s.pob.latest ? ` (${T("latest on GitHub", "najnowsze na GitHubie")}: ${esc(s.pob.latest)})` : ""}`)],
     [T("Knowledge base", "Baza wiedzy"), ok(s.kb.matches, s.kb.pob_version ? T(`from PoB ${esc(s.kb.pob_version)}, tree ${esc(s.kb.tree)}, built ${esc(s.kb.built_at)}`, `z PoB ${esc(s.kb.pob_version)}, drzewko ${esc(s.kb.tree)}, zbudowana ${esc(s.kb.built_at)}`) : T("missing", "brak"))],
@@ -1471,7 +1538,6 @@ async function dataStatus() {
       ${s.app.behind ? `<button id="btnAppUpdate">${T("Update the app", "Aktualizuj appkę")}</button>` : ""}
       <button class="ghost" id="btnLaunch" title="${T("Checks every data source and what the app assumes about the game (tree, uniques, mods, zones, prices); use it after a big patch like 1.0", "Sprawdza każde źródło danych i to, co appka zakłada o grze (drzewko, unikaty, mody, strefy, ceny); użyj po dużym patchu jak 1.0")}">${T("Big patch check", "Kontrola po dużym patchu")}</button></div>
     <div id="launchOut"></div>`;
-  if (!s.ok && !u.running) $("#dataPanel").open = true;
   if ($("#btnRulesOk")) $("#btnRulesOk").onclick = e => busy(e.target, async () => { await api("/api/rules/accept", {body: {}}); dataStatus(); });
   if ($("#chkAutoApp")) $("#chkAutoApp").onchange = async e => {
     await api("/api/settings", {body: {auto_update_app: e.target.checked}});

@@ -5,15 +5,6 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Price check</title>
 <style>
-:root {
-  --bg: rgba(16, 12, 9, .96); --panel: #1c1611; --panel-2: #261d15; --line: #3a2f22; --line-2: #5a4630;
-  --text: #e3d9c6; --muted: #9d907b; --gold: #c8aa6e; --gold-2: #e7cf95;
-  --good: #6cc28a; --bad: #e0675d; --warn: #e2b14a; --info: #7fa9de;
-  --r-normal: #c8c8c8; --r-magic: #8888ff; --r-rare: #ffff77; --r-unique: #af6025; --r-gem: #1ba29b; --r-currency: #aa9e82;
-  --implicit: #8888ff; --fractured: #a29162; --crafted: #b4b4ff; --desecrated: #c58adf; --rune: #b7c2c9;
-  --sans: "Segoe UI", system-ui, sans-serif; --mono: ui-monospace, "Cascadia Code", Consolas, monospace;
-  color-scheme: dark;
-}
 * { box-sizing: border-box; }
 html, body { margin: 0; background: transparent; }
 body { font: 13px/1.4 var(--sans); color: var(--text); user-select: none; }
@@ -50,7 +41,7 @@ td { padding: 1px 0; } td.n { text-align: right; font-family: var(--mono); font-
 .mods div { padding: 1px 0; }
 .mods .implicit, .mods .enchant { color: var(--implicit); } .mods .rune { color: var(--rune); }
 .mods .fractured { color: var(--fractured); } .mods .crafted { color: var(--crafted); }
-.mods .desecrated { color: var(--desecrated); } .mods .explicit { color: #a9a9ff; }
+.mods .desecrated { color: var(--desecrated); } .mods .explicit { color: var(--mod); }
 .mods .tier { color: var(--muted); font-family: var(--mono); font-size: 11px; margin-left: 4px; }
 .hist { font-size: 12px; }
 .hist div { display: flex; gap: 8px; padding: 2px 4px; border-radius: 3px; cursor: pointer; }
@@ -72,12 +63,12 @@ td { padding: 1px 0; } td.n { text-align: right; font-family: var(--mono); font-
   cursor: pointer; font: inherit; padding: 1px 7px; }
 .step button:hover, .act-btn:hover { color: var(--gold-2); border-color: var(--gold); }
 .act-btn { padding: 4px 12px; }
-.bar button.on { color: var(--gold-2); background: rgba(200,170,110,.16); }
+.bar button.on { color: var(--gold-2); background: rgba(205,170,92,.16); }
 .star { background: none; border: 0; padding: 0 4px 0 0; cursor: pointer; color: var(--muted); font-size: 13px; line-height: 1; }
 .star.on { color: var(--gold-2); }
 .rolls { max-height: 280px; overflow-y: auto; padding-right: 10px; margin-top: 6px; }
 .roll { display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; gap: 6px; width: 100%; text-align: left; background: none;
-  border: 0; border-bottom: 1px solid rgba(255,255,255,.04); color: #a9a9ff; font: inherit; font-size: 12px; padding: 3px 0; cursor: pointer; }
+  border: 0; border-bottom: 1px solid rgba(255,255,255,.04); color: var(--mod); font: inherit; font-size: 12px; padding: 3px 0; cursor: pointer; }
 .roll:hover { background: rgba(255,255,255,.05); }
 .roll .sd, .roll .ch { font-family: var(--mono); font-size: 11px; color: var(--muted); }
 .roll .ch { color: var(--gold); white-space: nowrap; }
@@ -87,7 +78,7 @@ td { padding: 1px 0; } td.n { text-align: right; font-family: var(--mono); font-
 .chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
 .chip { font-size: 11px; padding: 0 6px; border: 1px solid var(--line-2); border-radius: 10px; color: var(--muted); }
 </style>
-<link rel="stylesheet" href="/static/soe.css">
+<link rel="stylesheet" href="/static/soe.css?v=2">
 </head>
 <body>
 <div class="box">
@@ -326,7 +317,7 @@ function renderList(cur) {
   let h = `<div class="row"><span class="score">${T("Compared items", "Porównane itemy")} (${rows.length})</span>
     <button class="chip" id="clearList" style="cursor:pointer;background:none">${T("clear", "wyczyść")}</button></div><div class="sec hist">`;
   for (const r of rows)
-    h += `<div data-hist="${r.i}" style="${cur && r.raw === cur ? "background:rgba(200,170,110,.12)" : ""}"><span class="h-name r-${esc(r.rarity)}">${esc(r.name)}</span><span class="h-price">${esc(r.text || "–")}</span></div>`;
+    h += `<div data-hist="${r.i}" style="${cur && r.raw === cur ? "background:rgba(205,170,92,.12)" : ""}"><span class="h-name r-${esc(r.rarity)}">${esc(r.name)}</span><span class="h-price">${esc(r.text || "–")}</span></div>`;
   h += `</div><div class="src" style="margin-top:6px">${T("Hover each reward and press the price hotkey; the best is on top.", "Najedź na każdą nagrodę i wciśnij skrót wyceny; najlepsza jest na górze.")}${total ? ` · ${T("sum", "suma")} ${total.toFixed(2)} div` : ""}</div>`;
   out.innerHTML = h;
   const c = document.getElementById("clearList");

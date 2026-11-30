@@ -5,18 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Notes</title>
 <style>
-:root {
-  --bg: #0d0b09; --panel: #18130f; --panel-2: #211a14; --panel-3: #2a2119; --line: #3a2f22; --line-2: #5a4630;
-  --text: #e3d9c6; --muted: #9d907b; --gold: #c8aa6e; --gold-2: #e7cf95; --on-gold: #1a130b; --bad: #e0675d;
-  --sans: "Segoe UI", system-ui, sans-serif; --mono: ui-monospace, "Cascadia Code", Consolas, monospace;
-  color-scheme: dark;
-}
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; }
 body { background: var(--bg); color: var(--text); font: 14px/1.45 var(--sans); }
 body.overlay { background: transparent; }
 .box { display: flex; flex-direction: column; height: 100%; background: var(--panel); }
-body.overlay .box { border: 1px solid var(--line-2); border-radius: 6px; background: rgba(16,12,9,.95); overflow: hidden; }
+body.overlay .box { border: 1px solid var(--line-2); border-radius: 6px; background: var(--bg); overflow: hidden; }
 .bar { display: flex; gap: 4px; align-items: center; padding: 6px 8px; background: var(--panel-2); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
 body.overlay .bar { cursor: move; }
 .tab { background: none; border: 1px solid transparent; color: var(--muted); border-radius: 4px; padding: 3px 9px; cursor: pointer; font: inherit; font-size: 13px; }
@@ -25,15 +19,15 @@ body.overlay .bar { cursor: move; }
 .btn { background: var(--panel-3); color: var(--text); border: 1px solid var(--line); border-radius: 4px; padding: 3px 9px; cursor: pointer; font: inherit; font-size: 12px; }
 .main { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 8px; gap: 6px; }
 .title { background: transparent; border: 0; border-bottom: 1px solid var(--line); color: var(--gold-2); font: 600 15px var(--sans); padding: 2px 0; }
-textarea { flex: 1; min-height: 120px; resize: none; background: #0a0807; color: var(--text); border: 1px solid var(--line); border-radius: 4px; padding: 10px; font: 14px/1.5 var(--sans); }
+textarea { flex: 1; min-height: 120px; resize: none; background: var(--bg-2); color: var(--text); border: 1px solid var(--line); border-radius: 4px; padding: 10px; font: 14px/1.5 var(--sans); }
 .tools { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .sw { width: 20px; height: 20px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; }
 .sw.on { border-color: #fff; }
-.cv { flex: 1; min-height: 0; position: relative; border: 1px solid var(--line); border-radius: 4px; overflow: hidden; background: #0a0807; }
+.cv { flex: 1; min-height: 0; position: relative; border: 1px solid var(--line); border-radius: 4px; overflow: hidden; background: #0a0f0e; }
 canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: crosshair; }
 .muted { color: var(--muted); font-size: 12px; }
 </style>
-<link rel="stylesheet" href="/static/soe.css">
+<link rel="stylesheet" href="/static/soe.css?v=2">
 <script>try { const t = localStorage.getItem("soe-theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
 </head>
 <body>

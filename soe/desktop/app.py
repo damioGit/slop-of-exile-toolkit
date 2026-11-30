@@ -515,26 +515,26 @@ class Desktop:
         self.url = start_server(int(self.cfg.get("port", 8770)))
         self.windows["hub"] = webview.create_window("Slop of Exile Toolkit", self.url, width=1360, height=900,
                                                     min_size=(900, 600), js_api=self.api,
-                                                    background_color="#0d0b09")
+                                                    background_color="#111716")
         self.windows["price"] = webview.create_window(
             t("Price check", "Wycena"), self.url + "/overlay/price", width=PRICE_W, height=PRICE_H, frameless=True,
-            on_top=True, hidden=True, easy_drag=False, js_api=self.api, focus=False, background_color="#100c09")
+            on_top=True, hidden=True, easy_drag=False, js_api=self.api, focus=False, background_color="#111716")
         self.windows["regex"] = webview.create_window(
             t("Search patterns", "Wzorce wyszukiwania"), self.url + "/overlay/regex", width=REGEX_W, height=REGEX_H,
             frameless=True, on_top=True, hidden=True, easy_drag=False, js_api=self.api, focus=False,
-            background_color="#100c09")
+            background_color="#111716")
         sw, _ = screen_size()
         self.windows["campaign"] = webview.create_window(
             t("Campaign", "Kampania"), self.url + "/overlay/campaign", width=CAMPAIGN_W, height=CAMPAIGN_H,
             x=max(0, sw - CAMPAIGN_W - 24), y=90, frameless=True, on_top=True, hidden=True, easy_drag=False,
-            js_api=self.api, focus=False, background_color="#100c09")
+            js_api=self.api, focus=False, background_color="#111716")
         self.windows["notes"] = webview.create_window(
             t("Notes", "Notatki"), self.url + "/overlay/notes?float=1", width=NOTES_W, height=NOTES_H,
             x=max(0, sw - NOTES_W - 24), y=120, frameless=True, on_top=True, hidden=True, easy_drag=False,
-            js_api=self.api, background_color="#100c09")
+            js_api=self.api, background_color="#111716")
         self.windows["wheel"] = webview.create_window(
             t("Actions", "Akcje"), self.url + "/overlay/wheel", width=WHEEL_W, height=WHEEL_H, frameless=True,
-            on_top=True, hidden=True, easy_drag=False, js_api=self.api, focus=False, background_color="#100c09")
+            on_top=True, hidden=True, easy_drag=False, js_api=self.api, focus=False, background_color="#111716")
         self.windows["hub"].events.closed += lambda: os._exit(0)
 
         def after_start():
@@ -543,7 +543,12 @@ class Desktop:
             except Exception as e:  # keyboard hooks need a normal desktop session
                 print("hotkeys not available:", e)
             threading.Thread(target=self.refresh_filter, daemon=True, name="soe-filter").start()
-        webview.start(after_start, private_mode=False, storage_path=str(ROOT / "data" / "user" / "webview"))
+        try:  # its own taskbar button with the app's icon, not grouped under Python's
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("SlopOfExile.Toolkit")
+        except (AttributeError, OSError):
+            pass
+        webview.start(after_start, private_mode=False, storage_path=str(ROOT / "data" / "user" / "webview"),
+                      icon=str(ROOT / "assets" / "soe.ico"))
 
 
 def main():

@@ -66,6 +66,9 @@ async def _build_header(request: Request, call_next):
         reset_lang(token)
     if session.build_id:
         resp.headers["X-SOE-Build"] = session.build_id
+    if request.url.path.startswith("/static/"):
+        # check for a newer file every time (cheap: ETag), or an update shows new pages in the old style
+        resp.headers["Cache-Control"] = "no-cache"
     return resp
 
 
@@ -610,6 +613,11 @@ OVERLAYS = {"price": "overlay-price.html", "regex": "regex.html", "campaign": "o
             "filter": "lootfilter.html", "upgrade": "quickupgrade.html", "instill": "instill.html",
             "well": "wellofsouls.html", "notes": "notes.html", "wheel": "wheel.html", "guides": "guides.html",
             "links": "links.html"}
+
+
+@app.get("/favicon.ico", include_in_schema=False)
+def favicon():
+    return FileResponse(STATIC.parents[2] / "assets" / "soe.ico", headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/overlay/{name}")

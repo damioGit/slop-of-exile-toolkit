@@ -1,50 +1,53 @@
 /* Slop of Exile Toolkit: the shared look of the main window, the tool pages and the in-game overlays.
 
-   The world it borrows from: Path of Exile's item tooltips and stash frames. Dark worn stone, tarnished gold
-   frames, the game's rarity colours as functional colour (they mean what they mean in game), titles set in a
-   small-caps roman (Cinzel, the closest free face to the game's Fontin SmallCaps), body text in Alegreya Sans.
-   The one ornament: page titles end in a tooltip separator (a gold rule with a diamond).
+   The swine idol: a temple of dark basalt with a carved pig as its idol (idol.svg, the toolkit's mark). Stepped
+   corners and a carved fret (--frame-img, --fret) come from stepped stone temples; blood red is only for the main
+   action and what is open now, gold for titles, jade for prices and good news. The game's rarity colours keep their
+   meaning. Titles in Marcellus SC, text in Alegreya Sans. Everything here is drawn for the toolkit: no game art, no
+   official logos or ornaments.
 
-   Dark is the default; [data-theme="light"] is parchment (chosen in the main window, followed by tool pages).
-   Overlays over the game (<html class="float">) stay dark and transparent around their frame. */
-@import url("fonts/fonts.css");
+   Dark is the default; [data-theme="light"] is light sandstone (chosen in the main window, followed by tool pages).
+   Overlays over the game (<html class="float">) stay dark, plain and transparent around their frame. */
+@import url("fonts/fonts.css?v=2");
 
 :root {
-  --bg: #100d0a; --bg-2: #17120e; --panel: #1c1611; --panel-2: #241c15; --panel-3: #2e241a;
-  --text: #e6dcc8; --muted: #a09079; --line: #3b2f22; --line-2: #604a31;
-  --gold: #c9a45e; --gold-2: #efd79b; --accent: #c9a45e; --accent-2: #efd79b; --on-accent: #1a130b; --on-gold: #1a130b;
-  --good: #72c78f; --bad: #e46d61; --warn: #e6b450; --info: #86afe0;
-  --r-normal: #c8c8c8; --r-magic: #8888ff; --r-rare: #ffff77; --r-unique: #af6025; --r-gem: #1ba29b; --r-currency: #aa9e82;
-  --mod: #8888ff; --implicit: #8888ff; --fractured: #a29162; --crafted: #b4b4ff; --desecrated: #c58adf; --rune: #b7c2c9;
+  --bg: #111716; --bg-2: #141c1a; --panel: #1b2321; --panel-2: #232d2a; --panel-3: #2d3935;
+  --text: #e9e1cd; --muted: #a6b0a5; --line: #33403a; --line-2: #53625a;
+  --gold: #cdaa5c; --gold-2: #f0d898; --accent: #cdaa5c; --accent-2: #f0d898; --on-gold: #1a1508;
+  --blood: #c22a3b; --blood-2: #84131f; --blood-hi: #f0475a; --on-accent: #fff3ea; --jade: #5bb698;
+  --good: #69c79c; --bad: #f0766c; --warn: #e6b450; --info: #86afe0;
+  --r-normal: #c8c8c8; --r-magic: #9092ff; --r-rare: #ffff77; --r-unique: #d6834a; --r-gem: #2bb3ab; --r-currency: #b3a78b;
+  --mod: #9092ff; --implicit: #9092ff; --fractured: #b3a273; --crafted: #b4b4ff; --desecrated: #cb93e4; --rune: #b7c2c9;
   --g-str: #d1554f; --g-dex: #5fbf5a; --g-int: #6b8fe6;
   --fire: #e2622f; --cold: #5aa7e0; --light: #e8c84a; --chaos: #b462d0; --phys: #b9a38a;
-  --shadow: 0 1px 0 rgba(255, 220, 160, .04) inset, 0 10px 28px rgba(0, 0, 0, .5);
-  --frame: inset 0 0 0 1px color-mix(in srgb, var(--gold) 12%, transparent);
-  --radius: 3px;
-  --display: "Cinzel", "Trajan Pro", Georgia, serif;
+  --shadow: none; --radius: 2px;
+  --stone-1: #4a5750; --stone-2: #2b3631; --stone-3: #1b2420; --stone-hi: #98a594; --carve: #0c1110;
+  --frame-img: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48'%3E%3Cpath d='M13.5 0.5H34.5V7H41V13.5H47.5V34.5H41V41H34.5V47.5H13.5V41H7V34.5H0.5V13.5H7V7H13.5Z' fill='%231b2321' stroke='%2353625a'/%3E%3C/svg%3E");
+  --fret: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='44' height='18'%3E%3Cpath d='M1 17V13H7V9H13V5H31V13H21V9H25M31 5H37V17' fill='none' stroke='%236b776b' stroke-width='2'/%3E%3C/svg%3E");
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.55 .8' numOctaves='4' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .75 0 0 0 0 .82 0 0 0 0 .74 0 0 0 1.5 -.72'/%3E%3C/filter%3E%3Crect width='240' height='240' filter='url(%23n)' opacity='.34'/%3E%3C/svg%3E");
+  --display: "Marcellus SC", Georgia, serif;
   --sans: "Alegreya Sans", "Segoe UI", system-ui, sans-serif;
   --mono: ui-monospace, "Cascadia Code", Consolas, monospace;
   color-scheme: dark;
 }
 :root[data-theme="light"]:not(.float) {
-  --bg: #e9e1d0; --bg-2: #e2d8c3; --panel: #f6f0e3; --panel-2: #ece3d0; --panel-3: #e2d6bd;
-  --text: #2a2116; --muted: #6e6150; --line: #cdbd9f; --line-2: #a98e62;
-  --gold: #8a6421; --gold-2: #6e4e14; --accent: #8a6421; --accent-2: #6e4e14; --on-accent: #fff8ea; --on-gold: #fff8ea;
-  --good: #2d7a49; --bad: #b2362c; --warn: #9a6b0b; --info: #33649c;
-  --r-normal: #4b4b4b; --r-magic: #4141b8; --r-rare: #8a7a00; --r-unique: #9c4f15; --r-gem: #137a74; --r-currency: #6e6150;
-  --mod: #3c3cb0; --implicit: #3c3cb0; --fractured: #7c6a2c; --crafted: #5656c8; --desecrated: #8a3fa8; --rune: #546670;
-  --shadow: 0 1px 2px rgba(60, 40, 10, .12), 0 6px 18px rgba(60, 40, 10, .10);
+  --bg: #d2c4a3; --bg-2: #f5eedc; --panel: #e6dbc0; --panel-2: #dbcead; --panel-3: #cbbb94;
+  --text: #231c12; --muted: #584c39; --line: #b8a781; --line-2: #89764f;
+  --gold: #653f04; --gold-2: #533303; --accent: #653f04; --accent-2: #533303; --on-gold: #fff8ea;
+  --blood: #a81c2d; --blood-2: #7a0f1c; --blood-hi: #a81c2d; --jade: #0b5a43;
+  --good: #15593a; --bad: #981a14; --warn: #6f4700; --info: #1d4a7c;
+  --r-normal: #4a4438; --r-magic: #3a3ab4; --r-rare: #5c4f00; --r-unique: #85390a; --r-gem: #07595b; --r-currency: #574a30;
+  --mod: #3636ae; --implicit: #3636ae; --fractured: #5d4c0c; --crafted: #3c3cae; --desecrated: #70268d; --rune: #42525b;
+  --stone-1: #f3e8cd; --stone-2: #d9c9a3; --stone-3: #bfab7f; --stone-hi: #fffaf0; --carve: #857048;
+  --frame-img: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48'%3E%3Cpath d='M13.5 0.5H34.5V7H41V13.5H47.5V34.5H41V41H34.5V47.5H13.5V41H7V34.5H0.5V13.5H7V7H13.5Z' fill='%23e6dbc0' stroke='%2389764f'/%3E%3C/svg%3E");
+  --fret: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='44' height='18'%3E%3Cpath d='M1 17V13H7V9H13V5H31V13H21V9H25M31 5H37V17' fill='none' stroke='%239a8760' stroke-width='2'/%3E%3C/svg%3E");
   color-scheme: light;
 }
 
 /* ---- base ------------------------------------------------------------------------------------------------ */
 * { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; }
+html { -webkit-text-size-adjust: 100%; font-synthesis-weight: none; } /* Marcellus SC has one weight: no fake bold */
 body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 var(--sans); }
-html:not(.float) body {
-  background-image: radial-gradient(1100px 420px at 50% -140px, color-mix(in srgb, var(--gold) 8%, transparent), transparent 70%);
-  background-attachment: fixed;
-}
 html.float, html.float body { background: transparent; }
 a { color: var(--gold-2); text-underline-offset: 2px; }
 :focus-visible { outline: 2px solid var(--gold-2); outline-offset: 2px; }
@@ -55,14 +58,14 @@ a { color: var(--gold-2); text-underline-offset: 2px; }
 /* ---- type ------------------------------------------------------------------------------------------------ */
 h1, h2, h3, h4 { text-wrap: balance; }
 .wrap > h1, body > h1, article > h1, .page-title {
-  position: relative; margin: 2px 0 8px; padding-bottom: 12px;
-  font: 600 25px/1.15 var(--display); letter-spacing: .02em; color: var(--gold-2);
-  background: linear-gradient(90deg, var(--gold), color-mix(in srgb, var(--gold) 0%, transparent)) left bottom / min(460px, 100%) 1px no-repeat;
+  position: relative; margin: 2px 0 8px; padding-bottom: 24px;
+  font: 400 30px/1.15 var(--display); color: var(--text);
 }
-/* the tooltip separator: a small gold diamond where the rule starts */
+/* the carved fret under page titles */
 .wrap > h1::after, body > h1::after, article > h1::after, .page-title::after {
-  content: ""; position: absolute; left: 0; bottom: -4px; width: 7px; height: 7px; transform: rotate(45deg);
-  background: var(--bg); border: 1px solid var(--gold);
+  content: ""; position: absolute; left: 0; bottom: 0; width: min(440px, 100%); height: 18px;
+  background: var(--fret) 0 0 / 44px 18px repeat-x;
+  -webkit-mask: linear-gradient(90deg, #000 30%, transparent); mask: linear-gradient(90deg, #000 30%, transparent);
 }
 .sub { color: var(--muted); margin: 0 0 16px; max-width: 78ch; font-size: 15px; }
 .muted { color: var(--muted); font-size: 13px; }
@@ -77,15 +80,14 @@ b, strong { font-weight: 700; }
   padding: 18px max(16px, env(safe-area-inset-right, 0px)) 36px max(16px, env(safe-area-inset-left, 0px)); }
 .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 
-/* ---- frames: stash panels with a thin gold inner line -------------------------------------------------------- */
-.card {
-  background: linear-gradient(180deg, var(--panel), color-mix(in srgb, var(--panel) 86%, var(--bg)));
-  border: 1px solid var(--line-2); border-radius: var(--radius); box-shadow: var(--shadow), var(--frame);
-  padding: 14px 16px; margin-bottom: 14px; min-width: 0;
+/* ---- frames: slabs with stepped corners. A border image, not clip-path: nothing inside gets cut off ------------- */
+.card, .panel {
+  background: var(--panel) padding-box; border: 16px solid transparent; border-image: var(--frame-img) 16;
+  border-radius: 0; box-shadow: none; padding: 0 4px; margin-bottom: 14px; min-width: 0;
 }
 .card h3, .card > h4 {
   display: flex; align-items: center; gap: 10px; margin: 0 0 10px;
-  font: 600 14px/1.2 var(--display); letter-spacing: .04em; color: var(--gold); text-transform: none;
+  font: 400 17px/1.2 var(--display); letter-spacing: 0; color: var(--gold); text-transform: none;
 }
 .card h3::after { content: ""; flex: 1; height: 1px; background: linear-gradient(90deg, var(--line-2), transparent); }
 
@@ -98,11 +100,10 @@ button, select, input, textarea { font: inherit; color: inherit; }
 .btn:hover, .tabs button:hover { border-color: var(--gold); color: var(--gold-2); }
 .btn:disabled { opacity: .5; cursor: default; }
 .btn.primary, .tabs button.on {
-  background: linear-gradient(180deg, color-mix(in srgb, var(--gold) 92%, #fff 8%), color-mix(in srgb, var(--gold) 74%, #000 26%));
-  color: var(--on-accent); border-color: var(--gold-2); box-shadow: 0 1px 0 rgba(255, 255, 255, .22) inset, 0 2px 6px rgba(0, 0, 0, .35);
-  font-family: var(--display); font-weight: 600; letter-spacing: .03em;
+  background: linear-gradient(var(--blood), var(--blood-2)); color: var(--on-accent); border-color: var(--blood-2);
+  box-shadow: none; font-family: var(--display); font-weight: 400; font-size: 15px;
 }
-.btn.primary:hover, .tabs button.on:hover { color: var(--on-accent); filter: brightness(1.07); }
+.btn.primary:hover, .tabs button.on:hover { color: var(--on-accent); filter: brightness(1.15); }
 .btn.small { padding: 2px 9px; font-size: 13px; }
 .btn.on { border-color: var(--gold); color: var(--gold-2); }
 select, input[type=text], input[type=number], input[type=search], textarea {
@@ -129,30 +130,31 @@ tr.r:hover td, tbody tr:hover td { background: color-mix(in srgb, var(--gold) 5%
 
 /* ---- overlays over the game ------------------------------------------------------------------------------- */
 html.float .box {
-  background: color-mix(in srgb, #120e0a 95%, transparent); border: 1px solid #6a5235; border-radius: 4px;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, .65), inset 0 0 0 1px rgba(201, 164, 94, .12);
+  background: color-mix(in srgb, #111716 96%, transparent); border: 1px solid var(--line-2); border-radius: 2px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, .65);
 }
-html.float .bar { background: linear-gradient(180deg, #2a2017, #1d1610); border-bottom: 1px solid #4a3a28; }
-html.float .bar .title { font: 600 13px/1 var(--display); letter-spacing: .05em; text-transform: none; color: var(--gold); }
+html.float .bar { background: linear-gradient(#34403a, #202a26); border-bottom: 1px solid var(--carve); }
+html.float .bar .title { font: 400 15px/1 var(--display); letter-spacing: 0; text-transform: none; color: var(--gold); }
+html.float .card { background: var(--bg); border: 1px solid var(--line-2); border-image: none; padding: 10px 12px; margin: 0; }
 html.float body { font-size: 13.5px; }
 /* section labels in overlays: small caps of the title face, not tracked-out capitals */
-html.float .sec, html.float .sec h4 { text-transform: none; letter-spacing: .03em; font-family: var(--display); font-weight: 600;
-  color: var(--gold); font-size: 12.5px; }
-html.float .zname, html.float .name { font-family: var(--display); letter-spacing: .02em; }
+html.float .sec h4 { text-transform: none; letter-spacing: 0; font-family: var(--display); font-weight: 400;
+  color: var(--gold); font-size: 14px; }
+html.float .zname, html.float .name { font-family: var(--display); font-weight: 400; }
 html.float .timer { color: var(--gold-2); }
 /* guides and help tables: the key column reads like keys */
 article td:first-child { font-family: var(--mono); font-size: 13px; color: var(--gold-2); white-space: nowrap; }
-article h2 { font-family: var(--display); font-weight: 600; letter-spacing: .02em; }
+article h2 { font-family: var(--display); font-weight: 400; }
 
 /* ---- icons: game items (poe2db art, cached locally) sit in inventory cells ------------------------------------ */
 span.ico, .has-icon::before {
   display: inline-grid; place-items: center; flex: none; width: var(--ico, 26px); height: var(--ico, 26px);
-  background: radial-gradient(circle at 50% 38%, rgba(84, 104, 168, .24), transparent 70%), #0b0806;
-  border: 1px solid #3f3225; border-radius: 2px;
+  background: radial-gradient(circle at 50% 38%, rgba(84, 104, 168, .24), transparent 70%), #0a0f0e;
+  border: 1px solid #3b4842; border-radius: 2px;
   box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .7), inset 0 0 8px rgba(0, 0, 0, .85);
 }
 span.ico img { width: 88%; height: 88%; object-fit: contain; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .7)); }
 .has-icon::before { content: ""; background: var(--icon) center / 84% no-repeat,
-  radial-gradient(circle at 50% 38%, rgba(84, 104, 168, .24), transparent 70%), #0b0806; }
+  radial-gradient(circle at 50% 38%, rgba(84, 104, 168, .24), transparent 70%), #0a0f0e; }
 h1.has-icon { display: flex; align-items: center; gap: 14px; --ico: 44px; }
-:root[data-theme="light"]:not(.float) span.ico, :root[data-theme="light"]:not(.float) .has-icon::before { border-color: #8f7650; }
+:root[data-theme="light"]:not(.float) span.ico, :root[data-theme="light"]:not(.float) .has-icon::before { border-color: #6f7c70; }

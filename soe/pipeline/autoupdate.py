@@ -193,7 +193,7 @@ class Updater:
         if loc["poe2db"]["pages"] == 0 or loc["poe2db"]["stale"]:
             todo.append(t("poe2db data to refresh", "dane poe2db do odświeżenia"))
         if rules["changes"]:
-            todo.append(f"zmiany zasad craftingu ({len(rules['changes'])})")
+            todo.append(t(f"crafting rules changed ({len(rules['changes'])})", f"zmiany zasad craftingu ({len(rules['changes'])})"))
         if not rules["checked_items"]:
             todo.append(t("crafting rules not checked", "zasady craftingu niesprawdzone"))
         if loc["prices"]["old"]:

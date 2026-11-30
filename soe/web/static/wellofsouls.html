@@ -6,11 +6,7 @@
 <title>Well of Souls</title>
 <style>
 :root {
-  --bg: #0d0b09; --panel: #18130f; --panel-2: #211a14; --panel-3: #2a2119; --line: #3a2f22; --line-2: #5a4630;
-  --text: #e3d9c6; --muted: #9d907b; --gold: #c8aa6e; --gold-2: #e7cf95; --on-gold: #1a130b;
-  --good: #6cc28a; --bad: #e0675d; --des: #c58adf;
-  --sans: "Segoe UI", system-ui, sans-serif; --mono: ui-monospace, "Cascadia Code", Consolas, monospace;
-  color-scheme: dark;
+  --des: var(--desecrated);
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 var(--sans); }
@@ -33,7 +29,7 @@ td { padding: 3px 6px; border-bottom: 1px solid rgba(255,255,255,.03); }
 td.n { text-align: right; font-family: var(--mono); font-size: 12px; white-space: nowrap; }
 .des { color: var(--des); }
 </style>
-<link rel="stylesheet" href="/static/soe.css">
+<link rel="stylesheet" href="/static/soe.css?v=2">
 <script>try { const t = localStorage.getItem("soe-theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
 </head>
 <body>
