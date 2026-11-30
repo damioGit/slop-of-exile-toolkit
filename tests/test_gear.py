@@ -13,16 +13,18 @@ def s(kb_path, spirit_walker_code):
 
 
 def test_item_analysis_values_and_crafting(s):
-    a = item_analysis(s, "Ring 2")  # Kraken Whorl: 2 prefixes (one fractured), 3 suffixes, a rarity suffix
+    # Kraken Whorl: 36% rarity is more than a prefix (19%) or a suffix (18%) gives, so it is both: the ring is full
+    a = item_analysis(s, "Ring 2")
     assert a["rarity"] == "RARE" and a["item_value"]["score"] > 0
     rarity = next(m for m in a["mods"] if "Rarity" in m["text"])
     assert rarity["value"]["score"] < 0.5  # worth nothing to the build
     assert a["mods"][0]["value"]["score"] >= a["mods"][-1]["value"]["score"]  # most valuable first
-    assert a["affixes"]["open_prefix"] == 1 and a["affixes"]["open_suffix"] == 0
+    assert a["affixes"]["open_prefix_max"] == a["affixes"]["open_suffix_max"] == 0
     c = a["crafting"]
-    assert c["exalt"]["possible_outcomes"] > 0 and 0 <= c["exalt"]["chance_pct"] <= 100
-    # the exalt can only add a prefix, and never a second "Adds # Lightning damage to Attacks" (fractured one)
-    assert not any("Lightning damage to Attacks" in o["text"] for o in c["exalt"]["best"])
+    assert "exalt" not in c  # nothing can be added
+    # a Chaos Orb never adds a second "Adds # Lightning damage to Attacks" (the fractured one)
+    assert c["chaos"]["possible_outcomes"] > 0
+    assert not any("Lightning damage to Attacks" in o["text"] for o in c["chaos"]["best"])
     assert "Rarity" in " ".join(c["annul"]["junk_mods"])
     assert "fracture" not in c  # already has a fractured mod
     assert s.pob.summary() == s.base
@@ -67,4 +69,27 @@ def test_gear_audit_sorted(s):
     scores = [(x["realistic"] or {}).get("score", -1e9) for x in g["slots"]]
     assert scores == sorted(scores, reverse=True)
     assert not any(x["slot"].startswith(("Flask", "Charm")) for x in g["slots"])
+    assert s.pob.summary() == s.base
+
+
+def test_item_analysis_counts_mods(s):
+    """Free slots come from the sets of mods that give the item's lines, and a hybrid is one mod."""
+    boots = item_analysis(s, "Boots")
+    af = boots["affixes"]
+    assert af["known"] and af["unknown_lines"] == ["+53% to Chaos Resistance"]
+    hybrid = [m for m in boots["mods"] if len(m["lines"]) > 1]
+    assert [m["text"] for m in hybrid] == ["+61 to Evasion Rating / +18 to maximum Energy Shield"]
+    assert hybrid[0]["type"] == "Prefix" and len(boots["mods"]) == 5
+    assert (af["open_prefix_max"], af["open_suffix"], af["open_suffix_max"]) == (0, 1, 1)
+    # the Exalt can only add a suffix here
+    ex = boots["crafting"]["exalt"]
+    assert ex["possible_outcomes"] > 0 and 0 <= ex["chance_pct"] <= 100
+    assert all(o["type"] == "Suffix" for o in ex["best"])
+
+    helmet = item_analysis(s, "Helmet")
+    assert "40% increased Energy Shield / +46 to maximum Life" in [m["text"] for m in helmet["mods"]]
+    assert helmet["affixes"]["open_prefix_max"] == helmet["affixes"]["open_suffix_max"] == 0
+    assert len(helmet["mods"]) == 6  # seven lines
+    gloves = item_analysis(s, "Gloves")["affixes"]  # a crafted mod may take no slot
+    assert (gloves["open_suffix"], gloves["open_suffix_max"]) == (0, 1)
     assert s.pob.summary() == s.base

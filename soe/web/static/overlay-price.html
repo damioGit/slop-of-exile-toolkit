@@ -260,6 +260,7 @@ function renderRolls(r) {
     "Regal Orb": T("Full for a magic item: a Regal Orb makes it rare and adds a mod.", "Pełny jak na magiczny: Regal Orb zrobi z niego rzadki i doda mod.")}[r.currency];
   h += `<div>${full ? esc(full) : `${T("Free slots: prefixes", "Wolne miejsca: prefiksy")} <b>${span(...p)}</b> · ${T("suffixes", "sufiksy")} <b>${span(...s)}</b>`}</div>`;
   if (!full && r.open_total[0] === 0) h += `<div class="warn">${T("It may already be full.", "Może już nie mieć wolnego miejsca.")}</div>`;
+  if (r.unknown_lines.length) h += `<div class="warn">${T("Approximate: no known mod gives these lines, so each counts as an unknown mod: ", "Przybliżone: żaden znany mod nie daje tych linii, więc liczę je jako nieznane mody: ")}${esc(r.unknown_lines.join("; "))}</div>`;
   if (r.sets > 1) h += `<div class="src">${T(`These lines fit ${r.sets} different sets of mods, so some numbers are ranges.`, `Te linie pasują do różnych zestawów modów (${r.sets}), więc część liczb to zakresy.`)}</div>`;
   const wanted = r.rows.filter(x => x.valuable).length;
   h += `<div class="chips"><button class="act-btn ${rollsOpen ? "on" : ""}" data-r="toggle">${rollsOpen ? T("Hide the list", "Ukryj listę") : T("Show the mods", "Pokaż mody")} (${r.rows.length}${wanted ? ` · ★ ${wanted}` : ""})</button>`;

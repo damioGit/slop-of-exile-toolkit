@@ -25,8 +25,7 @@ from collections import Counter
 
 from soe.i18n import t
 from soe.items import crafter as C
-from soe.items.craft import family, pool_by_group
-from soe.items.rolls import affix_limits, special_limits
+from soe.items.craft import affix_limits, family, pool_by_group, special_limits
 from soe.kb import poe2db
 
 SIDES = C.SIDES

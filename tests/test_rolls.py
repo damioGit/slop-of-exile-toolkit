@@ -170,7 +170,8 @@ def test_analyse_full_rare_and_the_real_spear(kb):
 
 
 def test_no_answer_instead_of_a_wrong_one(kb):
-    r = Q.analyse(_item("Sapphire Ring", "Rings", ["+80 to maximum Life", "Does something nobody knows"]), kb)
+    strange = ["Does something nobody knows", "Something else entirely", "And a third thing"]
+    r = Q.analyse(_item("Sapphire Ring", "Rings", ["+80 to maximum Life", *strange]), kb)
     assert not r["possible"] and r["unknown"] and "rows" not in r
     assert "Corrupted" in Q.analyse(_item("Sapphire Ring", "Rings", ["+80 to maximum Life"], tail="Corrupted"), kb)["why"]
     assert not Q.analyse(_item("Sapphire Ring", "Rings", ["+80 to maximum Life"], tail="Mirrored"), kb)["possible"]
@@ -215,3 +216,62 @@ def test_the_truth_is_always_among_the_answers(kb, base):
         assert r["possible"], (seed, mods)
         free = {x: Q.affix_limits(b)[x] - s.counts()[x] for x in Q.SIDES}
         assert all(r["open"][x][0] <= free[x] <= r["open"][x][1] for x in free), (seed, mods)
+
+
+def _loose(lines, pool, limits=LIM):
+    mods = [{"text": x, "source": "explicit"} if isinstance(x, str) else x for x in lines]
+    sets, unknown = Q.explain_loose({"mods": mods}, pool, limits)
+    return {tuple(sorted(c.side for c, _, _ in s)) for s in sets}, unknown
+
+
+def test_unknown_mods_take_a_slot_on_either_side():
+    P, S_ = "Prefix", "Suffix"
+    assert _loose(["+55 to maximum Life"], [LIFE]) == ({(P,)}, [])  # explained: nothing approximate
+    assert _loose(["+55 to maximum Life", "Odd thing"], [LIFE]) == ({(P, P), (P, S_)}, ["Odd thing"])
+    # two strange lines can be two mods or one
+    sides, unknown = _loose(["Odd thing", "Odder thing"], [LIFE])
+    assert sides == {(P,), (S_,), (P, P), (P, S_), (S_, S_)} and unknown == ["Odd thing", "Odder thing"]
+    assert _loose(["+55 to maximum Life", "a thing", "b thing", "c thing"], [LIFE]) == (set(), [])
+    # no room for it on the prefix side
+    assert _loose(["+55 to maximum Life", "Odd thing"], [LIFE], {P: 1, S_: 3})[0] == {(P, S_)}
+
+
+def test_impossible_value_keeps_its_family(kb):
+    r = Q.analyse(_item("Sapphire Ring", "Rings", ["+80 to maximum Life", "+95% to Fire Resistance"]), kb)
+    assert r["possible"] and r["unknown_lines"] == ["+95% to Fire Resistance"]
+    assert not any("to Fire Resistance" in x["text"] for x in r["rows"])
+
+
+def test_crafted_mod_may_take_no_slot():
+    craft = {"text": "33% increased Something", "source": "crafted"}
+    sides, unknown = _loose(["+55 to maximum Life", craft], [LIFE])
+    assert sides == {("Prefix",), ("Prefix", "Prefix"), ("Prefix", "Suffix")} and not unknown
+
+
+def test_unknown_mod_gives_no_tiers(kb):
+    from soe.prices import pricecheck as pc
+
+    it = _item("Sapphire Ring", "Rings", ["+80 to maximum Life", "Does something nobody knows"])
+    pc.annotate_tiers(it, kb)
+    assert not any(m["tier"] for m in it["mods"])
+
+
+def test_real_character_items(kb, spirit_walker_code):
+    """Rares of a real character (PoB): every one gets an answer, and the strange lines are named."""
+    from soe.advisor.session import Session
+    from soe.items.craft import pool_by_group
+
+    s = Session()
+    s.load(spirit_walker_code)
+    got = {}
+    for slot in ("Helmet", "Body Armour", "Gloves", "Boots", "Amulet", "Ring 1", "Ring 2", "Belt"):
+        it = s.item(slot)
+        base = kb.base(it["base"]) if it and it["rarity"].upper() == "RARE" else None
+        if base:
+            pool = Q.candidates(kb, base, pool_by_group(kb, base["name"], 100))
+            sets, unknown = Q.explain_loose(Q.from_pob(it["raw"], base), pool, Q.affix_limits(base))
+            assert sets, (slot, it["raw"])
+            got[slot] = unknown
+    assert got["Boots"] == ["+53% to Chaos Resistance"] and got["Amulet"] == got["Helmet"] == []
+    # its catalyst is missing from the PoB code: both damage lines are above every tier
+    assert sorted(got["Ring 2"]) == ["Adds 1 to 99 Lightning damage to Attacks", "Adds 40 to 61 Fire damage to Attacks"]

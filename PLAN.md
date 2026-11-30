@@ -57,8 +57,7 @@ panel check every data source, rebuild what changed and report what broke (see d
 
 ### Still missing
 The full comparison is at the end of docs/research/multitool-analysis.md. Next: undo in the filter editor, importing
-an item into the simulator, Well of Souls and the Forge on `soe/items/rolls.py` (mods instead of lines, bases with other
-limits than 3 and 3), GGG build planner files, a tray icon.
+an item into the simulator, GGG build planner files, a tray icon.
 
 ### Not doing
 Service board, MT Coins / trust, Discord-gated anything, premium tiers, MTX hideout downloads, OCR loot scanning in

@@ -8,8 +8,11 @@
 """
 from __future__ import annotations
 
+from collections import Counter
+
 from soe.advisor.checkup import join_item, split_item
-from soe.items.craft import (MAX_AFFIX, _clean, _item_level, _mod_of, added_tags, can_roll, family, identify,
+from soe.items import rolls
+from soe.items.craft import (affix_limits, _clean, _item_level, _mod_of, added_tags, can_roll, family, identify,
                              pool_by_group, resolve_ranges)
 from soe.i18n import t
 from soe.optimize.objective import Objective
@@ -64,15 +67,43 @@ def item_analysis(session, slot: str, objective: Objective | None = None) -> dic
         groups = {}
     base_tags = set((kb.base(cur["base"]) or {}).get("tags") or [])
 
-    # what each mod is worth: the item without that line
+    # which lines are one mod (a hybrid), and how many slots are free: every set of mods that gives these lines
+    brow = kb.base(cur["base"])
+    limits = affix_limits(brow)
+    sets, unknown_lines = None, []
+    same_mod: dict[int, int] = {}  # line -> the first line of its mod
+    if rarity == "RARE" and groups:
+        plain = rolls.from_pob(cur["raw"], brow)
+        sets, unknown_lines = rolls.explain_loose(
+            plain, rolls.candidates(kb, brow, pool_by_group(kb, cur["base"], 100)), limits)
+        line_of = {m["text"]: m["line"] for m in plain["mods"]}
+        if sets and len(line_of) == len(plain["mods"]):
+            # lines belong together only when they do in every set, and no other mod adds to them
+            def pairs(mods):
+                uses = Counter(ln for _, _, lines in mods for ln in lines)
+                return {tuple(sorted(line_of[ln] for ln in lines)) for _, _, lines in mods
+                        if len(lines) > 1 and all(uses[ln] == 1 for ln in lines)}
+            for group in set.intersection(*(pairs(m) for m in sets)):
+                same_mod.update({i: group[0] for i in group})
+
+    # what each mod is worth: the item without its lines
     idx = _lines(exp)
     mods, line_mods = [], {}
     for i in idx:
         ident = identify(exp[i], groups) if groups else []
         line_mods[i] = _mod_of(ident[0], groups) if ident else None
-        ex = obj.explain(_w(session, real, join_item(head, imp, exp[:i] + exp[i + 1:])), session.base)
+        if same_mod.get(i, i) != i:
+            continue  # counted with the first line of its mod
+        lines = [j for j in idx if same_mod.get(j, j) == i]
+        ex = obj.explain(_w(session, real, join_item(head, imp, [x for j, x in enumerate(exp) if j not in lines])),
+                         session.base)
+        if len(lines) > 1:  # a hybrid: the group all its lines share
+            shared = set.intersection(*({(a_, g) for a_, g, _ in identify(exp[j], groups)
+                                         if " / " in groups[(a_, g)][0]["text"]} for j in lines))
+            ident = [x for x in ident if x[:2] in shared] or ident
         tags = [t for t in ("fractured", "desecrated", "crafted") if exp[i].startswith("{" + t + "}")]
-        mods.append({"line": i, "text": _clean(exp[i]), "type": ident[0][0] if ident else None,
+        mods.append({"line": i, "lines": lines, "text": " / ".join(_clean(exp[j]) for j in lines),
+                     "type": ident[0][0] if ident else None,
                      "tier": (f"T{ident[0][2]} z {len(groups[(ident[0][0], ident[0][1])])}" if ident and ident[0][2] else None),
                      "family": family(ident[0][1]) if ident else None, "flags": tags,
                      "value": {"score": round(-ex["score"], 2), "dps_pct": -(ex.get("dps_pct") or 0),
@@ -84,12 +115,13 @@ def item_analysis(session, slot: str, objective: Objective | None = None) -> dic
                                                   "ehp_pct": -(slot_ex.get("ehp_pct") or 0)},
            "mods": sorted(mods, key=lambda m: m["value"]["score"], reverse=True)}
     counts = {"Prefix": sum(m["type"] == "Prefix" for m in mods), "Suffix": sum(m["type"] == "Suffix" for m in mods)}
-    unknown = sum(m["type"] is None for m in mods)
-    res["affixes"] = {**counts, "unknown": unknown,
-                      "open_prefix": max(0, MAX_AFFIX["Prefix"] - counts["Prefix"]),
-                      "open_suffix": max(0, MAX_AFFIX["Suffix"] - counts["Suffix"])}
-    if unknown and counts["Prefix"] + counts["Suffix"] + unknown >= 6:  # a line we cannot name still takes a slot
-        res["affixes"]["open_prefix"] = res["affixes"]["open_suffix"] = 0
+    res["affixes"] = {**counts, "unknown": sum(m["type"] is None for m in mods), "limits": limits,
+                      "open_prefix": 0, "open_suffix": 0, "open_prefix_max": 0, "open_suffix_max": 0,
+                      "known": bool(sets), "unknown_lines": unknown_lines}
+    if sets:  # open_* = free for sure, open_*_max = at most
+        for s_, key in (("Prefix", "open_prefix"), ("Suffix", "open_suffix")):
+            free = [limits[s_] - sum(c.side == s_ for c, _, _ in m) for m in sets]
+            res["affixes"].update({key: min(free), key + "_max": max(free)})
     if corrupted or rarity != "RARE" or not groups:
         why = (t("The item is corrupted: no currency changes it any more.",
                  "Item jest skorumpowany: żadna waluta go już nie zmieni.") if corrupted else
@@ -100,14 +132,14 @@ def item_analysis(session, slot: str, objective: Objective | None = None) -> dic
         res["crafting"] = {"possible": False, "why": why}
         return res
 
-    def present_families(skip: int | None):
+    def present_families(skip: list[int]):
         return {family(m["grp"]) for i, m in line_mods.items()
-                if m and i != skip and not exp[i].startswith("{crafted}")}
+                if m and i not in skip and not exp[i].startswith("{crafted}")}
 
-    def outcomes(types: set[str], skip: int | None):
+    def outcomes(types: set[str], skip: list[int]):
         """Every mod family a random new mod can be (weighted by its tiers' spawn weights from poe2db), measured with
-        the line `skip` replaced."""
-        tags = base_tags | added_tags([m for i, m in line_mods.items() if m and i != skip])
+        the lines `skip` (one mod) replaced."""
+        tags = base_tags | added_tags([m for i, m in line_mods.items() if m and i not in skip])
         fams = present_families(skip)
         out = []
         for (atype, grp), tiers in groups.items():
@@ -117,7 +149,7 @@ def item_analysis(session, slot: str, objective: Objective | None = None) -> dic
             if not can_roll(typical, tags):
                 continue
             new = [resolve_ranges(p, "mid") for p in typical["text"].split(" / ")]
-            lines = exp[:skip] + new + exp[skip + 1:] if skip is not None else exp + new
+            lines = [x for i, x in enumerate(exp) if i not in skip] + new
             ex = obj.explain(_w(session, real, join_item(head, imp, lines)), session.base)
             out.append({"text": " / ".join(new), "type": atype, "weight": sum(t.get("w", 1) for t in tiers), **_short(ex)})
         return out
@@ -136,9 +168,9 @@ def item_analysis(session, slot: str, objective: Objective | None = None) -> dic
         return r
 
     craft: dict = {"possible": True}
-    open_types = {t for t, k in (("Prefix", "open_prefix"), ("Suffix", "open_suffix")) if res["affixes"][k] > 0}
+    open_types = {t for t, k in (("Prefix", "open_prefix_max"), ("Suffix", "open_suffix_max")) if res["affixes"][k] > 0}
     if open_types:
-        o = summarize(outcomes(open_types, None), "Exalted Orb")
+        o = summarize(outcomes(open_types, []), "Exalted Orb")
         _verdict(o, "no" if o["chance_pct"] < 10 or o["gain_if_good"] < 1 else
                  "small" if o["gain_if_good"] < 3 else "worth" if o["chance_pct"] >= 30 else "lottery")
         craft["exalt"] = o
@@ -147,7 +179,7 @@ def item_analysis(session, slot: str, objective: Objective | None = None) -> dic
     if removable:
         all_outs, per_mod = [], []
         for m in removable:
-            outs = outcomes({m["type"]}, m["line"])
+            outs = outcomes({m["type"]}, m["lines"])
             total = max(1, sum(y["weight"] for y in outs))
             for x in outs:  # each removable mod is equally likely to go, then one random mod of its kind comes
                 all_outs.append({**x, "weight": x["weight"] / total, "removes": m["text"]})
@@ -187,7 +219,8 @@ def _make_raw(base: dict, ilvl: int, mods: list[str], keep_head: list[str], keep
 def realistic_item(session, slot: str, objective: Objective | None = None, level: int | None = None,
                    cur: dict | None = None) -> dict | None:
     """A rare for this slot that a character of this level can realistically get: bases it can wear,
-    3 prefixes + 3 suffixes at a middle tier with middle rolls, chosen for this build."""
+    as many prefixes and suffixes as the base can have (3 + 3 on most) at a middle tier with middle rolls, chosen
+    for this build. Bases that change those numbers are special ones: only compared when the current item is one."""
     session._need_build()
     obj = objective or Objective()
     pob, kb = session.pob, session.kb
@@ -221,9 +254,10 @@ def realistic_item(session, slot: str, objective: Objective | None = None, level
         sc = obj.score(_w(session, real, _make_raw(cur_base, ilvl, lines, keep_head, keep_imp)), session.base)
         singles.append((sc - base_score, atype, grp, typical, lines))
     singles.sort(key=lambda s: s[0], reverse=True)
+    limits = affix_limits(cur_base)
     chosen, fams, counts, gains = [], set(), {"Prefix": 0, "Suffix": 0}, {}
     for gain, atype, grp, mod, lines in singles:
-        if counts[atype] >= MAX_AFFIX[atype] or family(grp) in fams:
+        if counts[atype] >= limits[atype] or family(grp) in fams:
             continue
         if not can_roll(mod, tags0 | added_tags([c[0] for c in chosen])):
             continue
@@ -236,7 +270,7 @@ def realistic_item(session, slot: str, objective: Objective | None = None, level
     # bases of the same kind the character can wear at this level
     cands = kb._rows("SELECT * FROM bases WHERE type = ? AND hidden = 0", (cur_base["type"],))
     cands = [b for b in cands if (b.get("sub_type") == cur_base.get("sub_type"))
-             and ((b.get("req") or {}).get("level") or 1) <= level]
+             and ((b.get("req") or {}).get("level") or 1) <= level and affix_limits(b) == limits]
     best = None
     for b in cands or [cur_base]:
         btags = set(b.get("tags") or [])

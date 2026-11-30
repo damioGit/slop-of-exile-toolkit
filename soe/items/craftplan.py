@@ -3,13 +3,13 @@ with odds (Monte Carlo over the mod pool, spawn weights from poe2db) and the cos
 
 PoE2 rules used: Orb of Transmutation makes a normal item magic with one mod; an Essence (Lesser / normal /
 Greater) turns a magic item rare and adds its guaranteed mod; an Exalted Orb adds one random mod while the item
-has room (3 prefixes + 3 suffixes). Families and blocking tags are respected (craft.family / can_roll).
+has room (3 prefixes + 3 suffixes on most bases). Families and blocking tags are respected (craft.family / can_roll).
 """
 from __future__ import annotations
 
 import random
 
-from soe.items.craft import added_tags, can_roll, family, pool_by_group, resolve_ranges
+from soe.items.craft import added_tags, affix_limits, can_roll, family, pool_by_group, resolve_ranges
 from soe.items.gear import realistic_item
 from soe.i18n import t
 from soe.optimize.objective import Objective
@@ -35,21 +35,22 @@ def _essences(kb, grp: str, item_type: str, ilvl: int) -> list[dict]:
     return [r for r in rows if (r["mod_level"] or 0) <= ilvl]
 
 
-def _simulate(groups, base_tags: set, start: list[dict], wanted: set[str], exalts: int, sims: int, seed: int = 7):
-    """Distribution of how many wanted families the random mods hit: one Transmutation mod + `exalts` Exalted Orbs,
-    next to the `start` mods (e.g. the essence mod)."""
+def _simulate(groups, base_tags: set, start: list[dict], wanted: set[str], added: int, sims: int, limits: dict,
+              seed: int = 7):
+    """Distribution of how many wanted families the random mods hit: one Transmutation mod + `added` more (Regal and
+    Exalted Orbs), next to the `start` mods (e.g. the essence mod)."""
     entries = [(atype, grp, m) for (atype, grp), tiers in groups.items() for m in tiers]
     rng = random.Random(seed)
-    hist = [0] * (exalts + 2)
+    hist = [0] * (added + 2)
     for _ in range(sims):
         mods = list(start)
         hits = 0
-        for _step in range(1 + exalts):  # the transmute mod comes first, then the exalts
+        for _step in range(1 + added):  # the transmute mod comes first, then the others
             counts = {"Prefix": sum(m["type"] == "Prefix" for m in mods), "Suffix": sum(m["type"] == "Suffix" for m in mods)}
             fams = {family(m["grp"]) for m in mods}
             tags = base_tags | added_tags(mods)
             pool = [m for atype, grp, m in entries
-                    if counts[atype] < 3 and family(grp) not in fams and can_roll(m, tags)]
+                    if counts[atype] < limits[atype] and family(grp) not in fams and can_roll(m, tags)]
             if not pool:
                 break
             m = rng.choices(pool, weights=[x.get("w", 1) for x in pool])[0]
@@ -90,8 +91,11 @@ def craft_plan(session, slot: str, objective: Objective | None = None, level: in
         tiers = groups.get((ess_mod["type"], ess_mod["group"])) or []
         start = [next((t for t in tiers if t["text"] == ess["mod_text"]), None) or {
             "type": ess_mod["type"], "grp": ess_mod["group"], "adds_tags": [], "weight_keys": [], "weight_vals": []}]
-    exalts = 6 - 1 - len(start)  # room left after the transmute mod and the essence mod
-    hist = _simulate(groups, base_tags, start, wanted, exalts, sims)
+    limits = affix_limits(base)
+    slots = sum(limits.values())
+    added = slots - 1 - len(start)  # room left after the transmute mod and the essence mod
+    exalts = added if ess else added - 1  # without an essence the Regal Orb adds the first of them
+    hist = _simulate(groups, base_tags, start, wanted, added, sims, limits)
     total = sum(hist) or 1
     at_least = {k: round(sum(hist[k:]) / total * 100, 1) for k in range(1, min(4, len(hist)))}
 
@@ -119,9 +123,9 @@ def craft_plan(session, slot: str, objective: Objective | None = None, level: in
                       "price": _price("Regal Orb")})
     goal = ", ".join(m["text"] for m in target["mods"] if m is not ess_mod)
     steps.append({"orb": "Exalted Orb", "kind": "currency", "title": f"Exalted Orb × {exalts}",
-                  "detail": t(f"Each adds a random mod until the item has 6. Goal: {goal}. "
+                  "detail": t(f"Each adds a random mod until the item has {slots}. Goal: {goal}. "
                               "When junk lands, Orb of Annulment removes a random mod (a good one too, so it is a risk).",
-                              f"Każdy dodaje losowy mod, aż item ma 6. Cel: {goal}. "
+                              f"Każdy dodaje losowy mod, aż item ma {slots}. Cel: {goal}. "
                               "Gdy wypadnie śmieć, Orb of Annulment usuwa losowy mod (też dobry, więc ryzyko)."),
                   "price": p["Exalted Orb"], "count": exalts})
     for name, why in (("Omen of Sinistral Exaltation", t("the next Exalt adds only a prefix", "następny Exalt doda tylko prefix")),
@@ -134,7 +138,7 @@ def craft_plan(session, slot: str, objective: Objective | None = None, level: in
     cost = sum(pr["divine"] * n for pr, n in known if pr and pr.get("divine") is not None)
     return {"slot": target["slot"], "target": target, "steps": steps,
             "essence_mod": ess_mod["text"] if ess_mod else None,
-            "odds": {"wanted_mods": len(wanted), "random_mods": 1 + exalts, "at_least_pct": at_least,
+            "odds": {"wanted_mods": len(wanted), "random_mods": 1 + added, "at_least_pct": at_least,
                      "expected_hits": round(sum(i * n for i, n in enumerate(hist)) / total, 2)},
             "cost_divine": round(cost, 3), "cost_complete": all(pr for pr, _ in known),
             "note": ("Odds: Monte Carlo over the mod pool with the spawn weights from poe2db (equal weights when poe2db has "

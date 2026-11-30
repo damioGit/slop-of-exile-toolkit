@@ -84,5 +84,4 @@ Overlays (separate always-on-top windows, hotkeys, a radial "Selection Wheel"):
 | Community crafts, service board, coins, leaderboard | no: they need accounts and a server |
 
 Next, by how much they help in game: undo in the filter editor, importing an item into the simulator, GGG build
-planner files. Also: Well of Souls still counts lines instead of mods, and the Forge uses 3 prefixes and 3 suffixes on
-every base (both should use `soe/items/rolls.py`).
+planner files.

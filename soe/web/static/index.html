@@ -693,7 +693,7 @@ const views = {
     const c = state.craft = state.craft || {type: "Ring", base: null, ilvl: 82, wanted: {}, filter: ""};
     const types = (await api("/api/craft/bases?" + q({type: "Ring"}))).types;
     el.innerHTML = `<div class="panel"><h2>${T("Forge", "Kuźnia")}</h2>
-      <p class="muted small">${T("Pick a base and the mods you want (up to 3 prefixes and 3 suffixes). The routes are compared: the surest and the cheapest until done, with orb prices from poe.ninja.", "Wybierz bazę i mody, które chcesz mieć (do 3 prefiksów i 3 suffiksów). Porównam drogi craftu: najpewniejszą i najtańszą do skutku, z cenami orbów z poe.ninja.")}</p>
+      <p class="muted small">${T("Pick a base and the mods you want (usually up to 3 prefixes and 3 suffixes; some bases differ). The routes are compared: the surest and the cheapest until done, with orb prices from poe.ninja.", "Wybierz bazę i mody, które chcesz mieć (zwykle do 3 prefiksów i 3 sufiksów; niektóre bazy mają inny limit). Porównam drogi craftu: najpewniejszą i najtańszą do skutku, z cenami orbów z poe.ninja.")}</p>
       <div class="row">
         <label class="small muted">${T("Type", "Typ")} <select id="cType" style="width:auto">${types.map(t => `<option ${t === c.type ? "selected" : ""}>${esc(t)}</option>`).join("")}</select></label>
         <input type="text" id="cFind" placeholder="${T("find a base", "szukaj bazy")}" style="flex:1;min-width:140px">
@@ -758,9 +758,9 @@ const views = {
       for (const t of ["Prefix", "Suffix"]) {
         const rows = p.families.filter(m => m.type === t && (!f || m.text.toLowerCase().includes(f) || (m.tags || []).join(" ").includes(f) || key(m) in c.wanted))
           .sort((a, b) => (key(b) in c.wanted) - (key(a) in c.wanted));  // picked ones on top
-        $(`#cnt${t}`).textContent = `${taken[t]}/3 ${T("picked", "wybrane")}`;
+        $(`#cnt${t}`).textContent = `${taken[t]}/${(c.pool.limits || {})[t] ?? 3} ${T("picked", "wybrane")}`;
         $(`#list${t}`).innerHTML = rows.map(m => {
-          const k = key(m), on = k in c.wanted, full = !on && (taken[t] >= 3 || fams.has(m.family));
+          const k = key(m), on = k in c.wanted, full = !on && (taken[t] >= ((c.pool.limits || {})[t] ?? 3) || fams.has(m.family));
           const ess = m.essences.length ? `<img class="ic" style="width:20px;height:20px" onerror="this.remove()" alt="" title="${esc(m.essences.map(e => e.name).join(", "))}" src="/api/icon?${q({name: m.essences[0].name})}">` : "";
           return `<div class="modrow ${on ? "on" : ""} ${full ? "off" : ""}" data-k="${esc(k)}">
             <input type="checkbox" ${on ? "checked" : ""} ${full ? "disabled" : ""} aria-label="${T("pick", "wybierz")}">
@@ -1203,12 +1203,16 @@ function renderAnalysis(a) {
   if (c.fracture) cards.push(`<div><b>Fracturing Orb</b> (${price(c.fracture.price)}): ${verdict(c.fracture)}
     <div class="small">${T(`Locks a random mod for good. Chance of the most valuable one (<b>${esc(c.fracture.best_mod)}</b>, ${gainCell(c.fracture.best_value)}): <b>${c.fracture.chance_best_pct}%</b>, of a useless one: ${c.fracture.chance_junk_pct}%. Worth it before more chaos/annul crafting.`, `Zamraża losowy mod na stałe. Szansa na najcenniejszy (<b>${esc(c.fracture.best_mod)}</b>, ${gainCell(c.fracture.best_value)}): <b>${c.fracture.chance_best_pct}%</b>, na bezużyteczny: ${c.fracture.chance_junk_pct}%. Opłaca się przed dalszym craftem chaosami/annulami.`)}</div></div>`);
   const af = a.affixes || {};
+  const free = k => af[k + "_max"] > af[k] ? `${af[k]}–${af[k + "_max"]}` : `${af[k] ?? 0}`;
+  const slots = !af.known ? T("Free slots: not known.", "Wolne miejsca: nie wiadomo.") :
+    T(`Open slots: ${free("open_prefix")} prefix, ${free("open_suffix")} suffix.`, `Wolne miejsca: prefiksy ${free("open_prefix")}, sufiksy ${free("open_suffix")}.`) +
+    (af.unknown_lines.length ? " " + T("Approximate, unknown mods: ", "Przybliżone, nieznane mody: ") + af.unknown_lines.join("; ") + "." : "");
   return `<div class="panel"><h2>${esc(a.slot)}: ${esc(a.item)}</h2>
     <p>${T("This item gives you", "Ten item daje Ci")}: <b>${gainCell(a.item_value)}</b> <span class="muted small">${T("(compared with an empty slot)", "(w porównaniu z pustym slotem)")}</span></p>
     <div class="tablewrap"><table><tr><th>Mod</th><th>${T("Type", "Typ")}</th><th class="n">DPS</th><th class="n">EHP</th><th class="n">${T("Value", "Wartość")}</th></tr>${
       a.mods.map(m => `<tr><td>${esc(m.text)}${m.flags.length ? ` <span class="pill check">${esc(m.flags.join(", "))}</span>` : ""}</td><td class="small muted">${esc(m.type || "?")}${m.tier ? " " + esc(m.tier) : ""}</td>
         <td class="n">${pct(m.value.dps_pct)}</td><td class="n">${pct(m.value.ehp_pct)}</td><td class="n">${m.value.score < 0.5 ? `<span class="neg">${T("junk", "śmieć")}</span>` : fmt(m.value.score, 1)}</td></tr>`).join("")}</table></div>
-    <p class="muted small">${T(`Value = what you lose without the mod (DPS/EHP in %, score by your goals). Open slots: ${af.open_prefix ?? 0} prefix, ${af.open_suffix ?? 0} suffix.`, `Wartość = ile tracisz bez tego moda (DPS/EHP w %, wynik wg Twoich celów). Wolne miejsca: ${af.open_prefix ?? 0} prefix, ${af.open_suffix ?? 0} suffix.`)}</p>
+    <p class="muted small">${T(`Value = what you lose without the mod (DPS/EHP in %, score by your goals). ${slots}`, `Wartość = ile tracisz bez tego moda (DPS/EHP w %, wynik wg Twoich celów). ${slots}`)}</p>
     <h3>${T("Crafting on this item", "Crafting na tym itemie")}</h3>${c.possible === false ? `<p class="muted">${esc(c.why)}</p>` : `<div class="craftgrid">${cards.join("")}</div><p class="muted small">${T("Odds on poe2db mod weights. The result uses a middle tier.", "Szanse na wagach modów z poe2db. Wynik liczony dla środkowego tieru.")}</p>`}</div>`;
 }
 

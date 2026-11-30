@@ -17,9 +17,21 @@ from soe.optimize.objective import Objective
 _RANGE = re.compile(r"\((-?\d+(?:\.\d+)?)-(-?\d+(?:\.\d+)?)\)")
 _TAG_PREFIX = re.compile(r"^(\{[^}]*\})+")
 _NUM = re.compile(r"-?\d+(?:\.\d+)?")
-MAX_AFFIX = {"Prefix": 3, "Suffix": 3}
+_LIMIT = re.compile(r"([+-]\d+) (Prefix|Suffix) Modifiers? allowed", re.I)
 SLOT_ITEM_TYPE = {"Ring 1": "Ring", "Ring 2": "Ring", "Amulet": "Amulet", "Belt": "Belt", "Helmet": "Helmet",
                   "Gloves": "Gloves", "Boots": "Boots", "Body Armour": "Body Armour"}
+
+
+def affix_limits(base: dict | None, rarity: str = "Rare") -> dict[str, int]:
+    """How many prefixes and suffixes the base can have (a Dusk Amulet: 4 and 2)."""
+    out = {"Prefix": 3, "Suffix": 3}
+    for n, side in _LIMIT.findall((base or {}).get("implicit") or ""):
+        out[side.capitalize()] = max(0, out[side.capitalize()] + int(n))
+    return out if rarity == "Rare" else {s: min(1, n) for s, n in out.items()}
+
+
+def special_limits(base: dict | None) -> bool:
+    return bool(_LIMIT.search((base or {}).get("implicit") or ""))
 
 
 def resolve_ranges(text: str, mode: str = "max") -> str:
@@ -209,7 +221,8 @@ def _context(session, slot: str):
 
 
 def ideal_item(session, slot: str, objective: Objective | None = None, ilvl: int | None = None) -> dict:
-    """Greedy best 3 prefixes + 3 suffixes for this build on the current item's base (top rolls)."""
+    """Greedy best prefixes and suffixes for this build on the current item's base (top rolls), as many as the base
+    can have (3 + 3 on most)."""
     session._need_build()
     obj = objective or Objective()
     pob, kb = session.pob, session.kb
@@ -217,15 +230,16 @@ def ideal_item(session, slot: str, objective: Objective | None = None, ilvl: int
     groups = pool_by_group(kb, base, ilvl or item_lvl)
     real_slot = pob.resolve_slot(slot)
     base_tags = set((kb.base(base) or {}).get("tags") or [])
+    limits = affix_limits(kb.base(base))
     chosen: list[tuple[tuple[str, str], dict]] = []
     counts = {"Prefix": 0, "Suffix": 0}
     lines: list[str] = []
-    while counts["Prefix"] < 3 or counts["Suffix"] < 3:
+    while any(counts[s] < limits[s] for s in limits):
         best = None
         tags = base_tags | added_tags([m for _, m in chosen])  # mods already picked can block others
         for key, tiers in groups.items():
             atype, _ = key
-            if counts[atype] >= MAX_AFFIX[atype] or any(family(k[1]) == family(key[1]) for k, _ in chosen):
+            if counts[atype] >= limits[atype] or any(family(k[1]) == family(key[1]) for k, _ in chosen):
                 continue
             top = tiers[0]
             if not can_roll(top, tags):

@@ -74,3 +74,85 @@ def test_impossible_picks(kb):
     life = _fam(pool, "to maximum Life", "Prefix")
     r = craft_routes(kb, "Gold Ring", 82, [_want(life, min_level=999)], sims=50)
     assert not r["possible"]
+
+
+def _run(kb, base, seed=1):
+    import random
+
+    from soe.items import crafter as C
+    from soe.items.craft import affix_limits, pool_by_group
+
+    b = kb.base(base)
+    pool = C._Pool(pool_by_group(kb, base, 82), set(b["tags"]), None, 82, affix_limits(b))
+    return C._Run(pool, C._Want([]), random.Random(seed))
+
+
+def test_magic_items_have_one_mod_a_side(kb):
+    """An Augmentation never adds a second prefix or suffix."""
+    for seed in range(60):
+        r = _run(kb, "Gold Ring", seed)
+        r.magic("Orb of Transmutation")
+        r.magic("Orb of Augmentation")
+        assert r.counts() == {"Prefix": 1, "Suffix": 1}
+        r.magic("Orb of Augmentation")
+        assert len(r.mods) == 2
+
+
+@pytest.mark.parametrize("base,limits", [("Gold Ring", (3, 3)), ("Dusk Amulet", (4, 2)), ("Gloam Amulet", (2, 4)),
+                                         ("Penumbra Amulet", (5, 1)), ("Absent Amulet", (2, 2))])
+def test_exalts_fill_the_base(kb, base, limits):
+    for seed in range(8):
+        r = _run(kb, base, seed)
+        r.fill()
+        assert (r.counts()["Prefix"], r.counts()["Suffix"]) == limits
+
+
+def test_routes_on_a_base_with_other_limits(kb):
+    pool = craft_pool(kb, "Dusk Amulet", 82)
+    assert pool["limits"] == {"Prefix": 4, "Suffix": 2}
+    pre = [f for f in pool["families"] if f["type"] == "Prefix" and not f.get("essence_only")]
+    suf = [f for f in pool["families"] if f["type"] == "Suffix" and not f.get("essence_only")]
+
+    def distinct(fams, n):
+        out, used = [], set()
+        for f in fams:
+            if not used & set(f["family"].split("|")):
+                out.append(f)
+                used |= set(f["family"].split("|"))
+        return out[:n]
+
+    four = craft_routes(kb, "Dusk Amulet", 82, [_want(f) for f in distinct(pre, 4)], sims=60)
+    assert four["possible"] and four["limits"]["Prefix"] == 4 and "4" in four["note"]
+    assert any(r["key"].startswith("loop") and r["chance_pct"] > 0 for r in four["routes"])
+    three = craft_routes(kb, "Dusk Amulet", 82, [_want(f) for f in distinct(suf, 3)], sims=60)
+    assert not three["possible"] and any("2 at most" in p for p in three["problems"])
+    assert not craft_routes(kb, "Gold Amulet", 82, [_want(f) for f in distinct(pre, 4)], sims=60)["possible"]
+
+
+def test_essence_start_leaves_room(kb):
+    """On a base with one suffix, a suffix essence needs a magic item without one."""
+    import random
+
+    from soe.items import crafter as C
+    from soe.items.craft import affix_limits, pool_by_group
+
+    b = kb.base("Penumbra Amulet")
+    groups, ess = pool_by_group(kb, b["name"], 82), C._essence_index(kb, b, 82)
+    first = next(e for rows in ess.values() for e in rows if e["affix"] == "Suffix" and not e["perfect"])
+    want = C._Want([{"key": C.fkey(first["fams"]), "fams": frozenset(first["fams"]), "type": "Suffix", "min_level": 0}])
+    pool = C._Pool(groups, set(b["tags"]), None, 82, affix_limits(b))
+    fn = next(d[3] for d in C._routes(pool, want, 82, {**first, "for": want.w[0]["key"]}, [], False, None)
+              if d[0] == "essence")
+    for seed in range(20):
+        r = C._Run(pool, want, random.Random(seed))
+        fn(r)
+        assert (r.counts()["Prefix"], r.counts()["Suffix"]) == (5, 1)
+
+
+def test_craft_plan_never_goes_over_the_limit(kb):
+    from soe.items import craftplan
+    from soe.items.craft import affix_limits, pool_by_group
+
+    b = kb.base("Absent Amulet")
+    hist = craftplan._simulate(pool_by_group(kb, b["name"], 82), set(b["tags"]), [], {"none"}, 9, 20, affix_limits(b))
+    assert sum(hist) == 20

@@ -8,7 +8,7 @@ Zasady, których używają Kuźnia i Symulator (sprawdzone na poe2db, 2026-11):
 | Orb of Augmentation | dodaje mod do magicznego (magiczny: najwyżej 1 prefiks + 1 sufiks) |
 | Regal Orb | magiczny → rzadki, dodaje 1 mod |
 | Orb of Alchemy | normalny → rzadki z 4 losowymi modami |
-| Exalted Orb | dodaje 1 losowy mod do rzadkiego (najwyżej 3 prefiksy + 3 sufiksy) |
+| Exalted Orb | dodaje 1 losowy mod do rzadkiego (najwyżej 3 prefiksy + 3 sufiksy; kilka baz, np. Dusk Amulet, ma inne limity) |
 | Greater / Perfect Exalted Orb | to samo, tylko mody poziomu 35+ / 50+ |
 | Chaos Orb | usuwa losowy mod i dodaje losowy |
 | Orb of Annulment | usuwa losowy mod |

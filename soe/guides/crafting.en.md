@@ -8,7 +8,7 @@ The rules the Forge and the Simulator use (checked on poe2db, 2026-11):
 | Orb of Augmentation | adds a mod to a magic item (magic: 1 prefix + 1 suffix at most) |
 | Regal Orb | magic → rare, adds 1 mod |
 | Orb of Alchemy | normal → rare with 4 random mods |
-| Exalted Orb | adds 1 random mod to a rare (3 prefixes + 3 suffixes at most) |
+| Exalted Orb | adds 1 random mod to a rare (3 prefixes + 3 suffixes at most; a few bases, like the Dusk Amulet, have other limits) |
 | Greater / Perfect Exalted Orb | the same, only mods of level 35+ / 50+ |
 | Chaos Orb | removes a random mod and adds a random one |
 | Orb of Annulment | removes a random mod |

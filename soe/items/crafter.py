@@ -1,6 +1,7 @@
 """Craft planner for a base and mods the player picks (the Kuźnia tab).
 
-The player picks a base, an item level and up to 3 prefixes + 3 suffixes (each with a minimum tier).
+The player picks a base, an item level and as many prefixes and suffixes as the base can have: 3 + 3 on most, other
+numbers on some (a Dusk Amulet: 4 + 2), each with a minimum tier.
 We compare real PoE2 crafting routes by Monte Carlo over the base's mod pool from poe2db (real spawn weights,
 the game's mod families, essences and desecrated mods):
 
@@ -9,9 +10,10 @@ the game's mod families, essences and desecrated mods):
 - what it costs to stop at fewer wanted mods (4 of 6, 5 of 6).
 
 PoE2 rules used (poe2db, checked 2026-11):
-- Orb of Transmutation: normal -> magic with 1 mod. Orb of Augmentation: adds a mod to a magic item (max 2).
+- Orb of Transmutation: normal -> magic with 1 mod. Orb of Augmentation: adds a mod to a magic item (at most
+  1 prefix + 1 suffix; on bases that change the limits that is an assumption, stated in the note).
 - Regal Orb: magic -> rare, adds 1 mod. Orb of Alchemy: normal -> rare with 4 random mods.
-- Exalted Orb: adds 1 random mod to a rare (max 3 prefixes + 3 suffixes). Greater Exalted Orb only adds mods of
+- Exalted Orb: adds 1 random mod to a rare with room. Greater Exalted Orb only adds mods of
   level 35+, Perfect Exalted Orb 50+. Omen of Sinistral / Dextral Exaltation: only a prefix / suffix.
 - Chaos Orb: removes a random mod and adds a random one. Orb of Annulment: removes a random mod; Omen of Sinistral /
   Dextral Annulment: only a prefix / suffix; Omen of Light: only the desecrated mod.
@@ -30,7 +32,8 @@ import statistics
 import time
 from collections import Counter
 
-from soe.items.craft import added_tags, can_roll, family, pool_by_group, resolve_ranges
+from soe.items.craft import (added_tags, affix_limits, can_roll, family, pool_by_group, resolve_ranges,
+                             special_limits)
 from soe.i18n import t
 from soe.kb import poe2db
 
@@ -159,7 +162,7 @@ def craft_pool(kb, base_name: str, ilvl: int) -> dict:
     out.sort(key=lambda f: (f["type"], f["text"].lower()))
     req = base.get("req") or {}
     data = poe2db.for_base(base)
-    return {"base": base["name"], "type": base["type"], "item_level": ilvl,
+    return {"base": base["name"], "type": base["type"], "item_level": ilvl, "limits": affix_limits(base),
             "base_level": (req.get("level") if isinstance(req, dict) else None) or 1, "families": out,
             "weights": "poe2db" if data else "equal", "poe2db_page": poe2db.page_for_base(base),
             "desecrated_mods": len(data["desecrated"]) if data else 0}
@@ -171,8 +174,10 @@ def craft_pool(kb, base_name: str, ilvl: int) -> dict:
 class _Pool:
     """Weighted random picks from the base's mod pool (rejection for family / tag conflicts)."""
 
-    def __init__(self, groups, base_tags: set, data: dict | None, ilvl: int):
+    def __init__(self, groups, base_tags: set, data: dict | None, ilvl: int, limits: dict | None = None):
         self.base_tags = base_tags
+        self.limits = limits or affix_limits(None)  # prefixes and suffixes a rare of this base can have
+        self.slots = sum(self.limits.values())
         self.entries = {s: [] for s in SIDES}
         for (atype, grp), tiers in groups.items():
             for m in tiers:
@@ -228,9 +233,10 @@ class _Pool:
             return e
         return None  # everything left is blocked
 
-    def add(self, rng, mods: list, side: str | None = None, min_level: int = 0) -> dict | None:
+    def add(self, rng, mods: list, side: str | None = None, min_level: int = 0, magic: bool = False) -> dict | None:
         counts = Counter(m["type"] for m in mods)
-        sides = [s for s in SIDES if counts[s] < 3 and (side is None or s == side)]
+        sides = [s for s in SIDES if counts[s] < (min(1, self.limits[s]) if magic else self.limits[s])
+                 and (side is None or s == side)]
         if not sides:
             return None
         e = self.pick(rng, mods, sides, min_level)
@@ -301,19 +307,26 @@ class _Run:
     def counts(self) -> Counter:
         return Counter(m["type"] for m in self.mods)
 
+    def open(self, side: str) -> bool:
+        return self.counts()[side] < self.pool.limits[side]
+
+    def magic(self, orb: str):
+        """Transmutation or Augmentation: a magic item has at most one mod on a side."""
+        self.use(orb)
+        self.pool.add(self.rng, self.mods, magic=True)
+
     def exalt(self, orb: str = "Exalted Orb", omens: bool = False):
         side = None
         if omens:
-            c = self.counts()
-            open_miss = [s for s in self.want.missing_sides(self.mods) if c[s] < 3]
-            if len(open_miss) == 1 and c[SIDES[1 - SIDES.index(open_miss[0])]] < 3:
+            open_miss = [s for s in self.want.missing_sides(self.mods) if self.open(s)]
+            if len(open_miss) == 1 and self.open(SIDES[1 - SIDES.index(open_miss[0])]):
                 side = open_miss[0]  # only one side still needs mods and the other is open too: steer it
                 self.use(OMEN_EXALT[side])
         self.use(orb)
         self.pool.add(self.rng, self.mods, side, MIN_LEVEL[orb])
 
     def fill(self, orb="Exalted Orb", omens=False):
-        while len(self.mods) < 6:
+        while len(self.mods) < self.pool.slots:
             before = len(self.mods)
             self.exalt(orb, omens)
             if len(self.mods) == before:
@@ -327,7 +340,7 @@ class _Run:
         other = SIDES[1 - SIDES.index(side)]
         by = {s: [m for m in self.mods if m["type"] == s] for s in SIDES}
         junk = {s: [m for m in by[s] if not self.want.hit(m)] for s in SIDES}
-        if len(by[side]) >= 3:  # its side is full: the removed mod must come from there
+        if not self.open(side):  # its side is full: the removed mod must come from there
             if not junk[side]:
                 return False
             remove_from = side
@@ -362,10 +375,9 @@ class _Run:
 
     def desecrate(self, side: str) -> bool:
         """Bone + reveal: take a wanted option when one shows up (reroll once with Omen of Abyssal Echoes)."""
-        c = self.counts()
-        if self.desecrated() or c[side] >= 3:
+        if self.desecrated() or not self.open(side):
             return False
-        if c[SIDES[1 - SIDES.index(side)]] < 3:
+        if self.open(SIDES[1 - SIDES.index(side)]):
             self.use(OMEN_NECRO[side])  # both sides open: make it this side
         self.use(self.bone)
         min_lvl = BONE_MIN.get(self.bone, 0)  # Ancient bones: mods of level 40+ (from poe2db, craft_rules)
@@ -394,7 +406,7 @@ class _Run:
         miss = self.want.missing_sides(self.mods)
         for s in SIDES:
             mine = [m for m in self.mods if m["type"] == s]
-            if len(mine) >= 3 and s in miss and any(not self.want.hit(m) for m in mine):
+            if not self.open(s) and s in miss and any(not self.want.hit(m) for m in mine):
                 return s
         return None
 
@@ -411,20 +423,20 @@ class _Run:
                 return
             if any(e["for"] in miss and self.perfect_essence(e) for e in perfect):
                 continue
-            c = self.counts()
+            full = len(self.mods) >= self.pool.slots
             if self.bone and not self.desecrated():
-                last = len(miss) == 1 or len(self.mods) == 5
+                last = len(miss) == 1 or len(self.mods) == self.pool.slots - 1
                 side = self.want.side[miss[0]]
-                if last and c[side] < 3 and self.desecrate(side):
+                if last and self.desecrate(side):
                     continue
             d = self.desecrated()
             side = self.blocked_side()
-            if d and not self.want.hit(d) and (side == d["type"] or len(self.mods) >= 6):
+            if d and not self.want.hit(d) and (side == d["type"] or full):
                 self.use(LIGHT)
                 self.use("Orb of Annulment")
                 self.mods.remove(d)
                 continue
-            if side or len(self.mods) >= 6:
+            if side or full:
                 if fixer == "chaos":
                     self.chaos()
                 elif fixer == "annul_omen" and side:
@@ -467,12 +479,12 @@ def _routes(pool: _Pool, want: _Want, ilvl: int, first: dict | None, perfect: li
 
     def start_essence(r):
         fams = set(first["fams"])
-        for _ in range(50):  # the transmute mod must not be the essence's own family: else take a new base
+        # the transmute mod must leave room for the essence's: not its family, and not on a side with one slot
+        for _ in range(50):
             r.mods.clear()
-            r.use("Orb of Transmutation")
-            m = r.pool.add(r.rng, r.mods)
-            if not m or not (m["fams"] & fams):
-                break
+            r.magic("Orb of Transmutation")
+            if r.open(first["affix"]) and not any(m["fams"] & fams for m in r.mods):
+                break  # else take a new base
         r.use(first["name"])
         r.mods.append(_ess_mod(first))
 
@@ -481,14 +493,15 @@ def _routes(pool: _Pool, want: _Want, ilvl: int, first: dict | None, perfect: li
     bone_orbs = [bone, ECHOES, LIGHT, "Orb of Annulment"] + list(OMEN_NECRO.values()) if bone else []
 
     def cheap(r):
-        r.use("Orb of Transmutation"); r.pool.add(r.rng, r.mods)
-        r.use("Orb of Augmentation"); r.pool.add(r.rng, r.mods)
+        r.magic("Orb of Transmutation")
+        r.magic("Orb of Augmentation")
         r.use("Regal Orb"); r.pool.add(r.rng, r.mods)
         r.fill()
     if basic:
         routes.append(("random", t("Cheapest lottery", "Najtańsza loteria"),
-                       t("Transmutation, Augmentation, Regal, then Exalts up to 6 mods. Only cheap orbs, pure luck.",
-                         "Transmutation, Augmentation, Regal, potem Exalty do 6 modów. Same tanie orby, czysty los."),
+                       t(f"Transmutation, Augmentation, Regal, then Exalts up to {pool.slots} mods. Only cheap orbs, pure luck.",
+                         f"Transmutation, Augmentation, Regal, potem Exalty, aż modów będzie {pool.slots}. Same tanie "
+                         "orby, czysty los."),
                        cheap, ["Orb of Transmutation", "Orb of Augmentation", "Regal Orb", "Exalted Orb"]))
 
     def alch(r):
@@ -498,8 +511,9 @@ def _routes(pool: _Pool, want: _Want, ilvl: int, first: dict | None, perfect: li
         r.fill()
     if basic:
         routes.append(("alchemy", t("Alchemy + Exalts", "Alchemy + Exalty"),
-                       t("Orb of Alchemy gives 4 mods at once, then 2 Exalts. Fast, but also luck.",
-                         "Orb of Alchemy daje od razu 4 mody, potem 2 Exalty. Szybko, ale też los."), alch,
+                       t("Orb of Alchemy gives 4 mods at once, then Exalts fill the free slots. Fast, but also luck.",
+                         "Orb of Alchemy daje od razu 4 mody, potem Exalty zapełniają wolne miejsca. Szybko, ale też "
+                         "los."), alch,
                        ["Orb of Alchemy", "Exalted Orb"]))
 
     if first:
@@ -520,7 +534,7 @@ def _routes(pool: _Pool, want: _Want, ilvl: int, first: dict | None, perfect: li
             if first:
                 start_essence(r)
             else:
-                r.use("Orb of Transmutation"); r.pool.add(r.rng, r.mods)
+                r.magic("Orb of Transmutation")
                 r.use("Regal Orb"); r.pool.add(r.rng, r.mods)
             r.fill(omens=True)
             for e in perf_one:
@@ -545,7 +559,7 @@ def _routes(pool: _Pool, want: _Want, ilvl: int, first: dict | None, perfect: li
                 if first:
                     start_essence(r)
                 else:
-                    r.use("Orb of Transmutation"); r.pool.add(r.rng, r.mods)
+                    r.magic("Orb of Transmutation")
                     r.use("Regal Orb"); r.pool.add(r.rng, r.mods)
                 r.fill(orb, omens=True)
             routes.append((orb.split()[0].lower(), f"{first['name'] + ' + ' if first else ''}{orb}",
@@ -567,10 +581,10 @@ def _routes(pool: _Pool, want: _Want, ilvl: int, first: dict | None, perfect: li
             need = k - 1
             for _ in range(FARM_TRIES):  # cheap bases until one has all but one wanted mod
                 one = _Run(pool, want, r.rng, r.prices)
-                one.use("Orb of Transmutation"); pool.add(one.rng, one.mods)
-                one.use("Orb of Augmentation"); pool.add(one.rng, one.mods)
+                one.magic("Orb of Transmutation")
+                one.magic("Orb of Augmentation")
                 one.use("Regal Orb"); pool.add(one.rng, one.mods)
-                while len(one.mods) < 6:  # stop while the slot is still open: 5 good mods and room for the last
+                while len(one.mods) < pool.slots:  # stop while the slot for the last mod is still open
                     if want.hits(one.mods) >= need and want.hits(one.mods) == len(one.mods):
                         break
                     before = len(one.mods)
@@ -616,7 +630,7 @@ def _routes(pool: _Pool, want: _Want, ilvl: int, first: dict | None, perfect: li
         if first:
             start_essence(r)
         else:
-            r.use("Orb of Transmutation"); r.pool.add(r.rng, r.mods)
+            r.magic("Orb of Transmutation")
             r.use("Regal Orb"); r.pool.add(r.rng, r.mods)
     head = first["name"] if first else "Regal Orb"
     pnames = ", ".join(e["name"] for e in perf_one)
@@ -688,9 +702,11 @@ def craft_routes(kb, base_name: str, ilvl: int, wanted: list[dict], sims: int = 
             problems.append(t("Two picked mods are from the same family: an item can have only one of them.",
                               "Dwa wybrane mody są z tej samej rodziny: na itemie może być tylko jeden z nich."))
             break
+    limits = affix_limits(base)
     for side in SIDES:
-        if sum(w["type"] == side for w in resolved) > 3:
-            problems.append(t(f"Too many {side} mods: 3 at most.", f"Za dużo modów typu {side}: najwyżej 3."))
+        if sum(w["type"] == side for w in resolved) > limits[side]:
+            problems.append(t(f"Too many {side} mods: {limits[side]} at most on this base.",
+                              f"Za dużo modów typu {side}: na tej bazie najwyżej {limits[side]}."))
     need_ilvl = max(w["min_level"] for w in resolved)
     # mods that almost never roll (poe2db weight like 1 against 1000): say so before the numbers
     side_w = Counter()
@@ -720,7 +736,7 @@ def craft_routes(kb, base_name: str, ilvl: int, wanted: list[dict], sims: int = 
     BONE_MIN.clear()
     BONE_MIN.update({k: v for k, v in levels.items() if k.startswith("Ancient")})
     rules = craft_rules.report()
-    pool = _Pool(groups, set(base.get("tags") or []), data, ilvl)
+    pool = _Pool(groups, set(base.get("tags") or []), data, ilvl, limits)
     want = _Want(resolved)
     normal, perfect = _usable_essences(want, ess_by_fam)
     bone = _bone_for(base, wanted, ilvl) if data else None
@@ -807,7 +823,12 @@ def craft_routes(kb, base_name: str, ilvl: int, wanted: list[dict], sims: int = 
              f"Wagi modów, rodziny, esencje i mody desecrated: poe2db ({page}).") if data else
            t("No poe2db data for this base: equal weights from PoB's data (less accurate).",
              "Brak danych z poe2db dla tej bazy: równe wagi z danych PoB (mniej dokładne)."))
-    return {"base": base["name"], "item_level": ilvl, "need_item_level": need_ilvl, "possible": True,
+    if special_limits(base):
+        src += t(f" This base holds {limits['Prefix']} prefixes and {limits['Suffix']} suffixes. While it is magic, the "
+                 "Forge assumes at most one of each (no source says).",
+                 f" Ta baza mieści prefiksy: {limits['Prefix']}, sufiksy: {limits['Suffix']}. Gdy jest magiczna, Kuźnia "
+                 "zakłada najwyżej po jednym (żadne źródło tego nie podaje).")
+    return {"base": base["name"], "item_level": ilvl, "need_item_level": need_ilvl, "possible": True, "limits": limits,
             "weights": "poe2db" if data else "equal", "bone": bone, "warnings": warnings,
             "rules_changes": [c["text"] + (t(f" (the Forge assumes: {c['assumes']})", f" (Kuźnia zakłada: {c['assumes']})")
                                            if c.get("assumes") else "")

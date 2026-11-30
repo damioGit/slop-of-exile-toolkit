@@ -88,13 +88,19 @@ $("go").onclick = async () => {
   $("out").innerHTML = `<div class="card muted">${T("Drawing options and measuring them in PoB…", "Losuję opcje i liczę je w PoB…")}</div>`;
   try {
     const r = await post("/api/well/analyse", {text: $("text").value, bone: $("bone").value, side: $("side").value});
-    const rows = r.options.slice().sort((a, b) => (b.score ?? -1e9) - (a.score ?? -1e9) || b.chance_pct - a.chance_pct);
+    const rows = r.options.slice().sort((a, b) => (b.score ?? -1e9) - (a.score ?? -1e9) || b.chance[1] - a.chance[1]);
+    const span = c => c[0] === c[1] ? `${c[0]}%` : `${c[0]}–${c[1]}%`;
+    const warn = [
+      r.may_be_full ? T("The item may already be full: its lines also fit a set of mods without room. The chances count only when there is room.", "Item może być już pełny: jego linie pasują też do zestawu modów bez wolnego miejsca. Szanse dotyczą sytuacji, gdy miejsce jest.") : "",
+      r.unknown_lines.length ? T("Approximate: no known mod gives these lines, so each counts as an unknown mod: ", "Przybliżone: żaden znany mod nie daje tych linii, więc liczę je jako nieznane mody: ") + r.unknown_lines.join("; ") : "",
+      r.cases > 1 ? T(`The item's lines fit different sets of mods (${r.cases} cases), so some chances are ranges.`, `Linie itemu pasują do różnych zestawów modów (przypadki: ${r.cases}), więc część szans to zakresy.`) : ""].filter(Boolean);
     $("out").innerHTML = `<div class="card">
-      ${r.measured ? `<div class="row"><span class="big">${r.chance_good_pct}%</span><span>${T("chance that one of the three options is worth taking", "szansy, że jedna z trzech opcji jest warta wzięcia")} (${r.good_count} ${T("good mods", "dobrych modów")})</span></div>
-        <div class="muted">${T("With Omen of Abyssal Echoes (one reroll)", "Z Omen of Abyssal Echoes (jedno przelosowanie)")}: ${r.chance_good_with_echoes_pct}% · ${T("slot", "slot")}: ${esc(r.slot)}</div>`
+      ${warn.map(w => `<p class="muted" style="color:var(--warn)">${esc(w)}</p>`).join("")}
+      ${r.measured ? `<div class="row"><span class="big">${span(r.chance_good)}</span><span>${T("chance that one of the three options is worth taking", "szansy, że jedna z trzech opcji jest warta wzięcia")} (${r.good_count} ${T("good mods", "dobrych modów")})</span></div>
+        <div class="muted">${T("With Omen of Abyssal Echoes (one reroll)", "Z Omen of Abyssal Echoes (jedno przelosowanie)")}: ${span(r.chance_good_with_echoes)} · ${T("slot", "slot")}: ${esc(r.slot)}</div>`
         : `<div class="muted">${T("Load your build to see what each option is worth.", "Wczytaj build, żeby zobaczyć, ile daje każda opcja.")}</div>`}
       <div class="tbl" style="margin-top:8px"><table><tr><th>Mod</th><th>${T("Side", "Strona")}</th><th>${T("In the 3 options", "W 3 opcjach")}</th><th>DPS</th><th>EHP</th><th>${T("Score", "Wynik")}</th></tr>
-      ${rows.map(o => `<tr><td class="${o.desecrated_only ? "des" : ""}">${esc(o.text)}</td><td>${o.type === "Prefix" ? "P" : "S"}</td><td class="n">${o.chance_pct}%</td>
+      ${rows.map(o => `<tr><td class="${o.desecrated_only ? "des" : ""}">${esc(o.text)}</td><td>${o.type === "Prefix" ? "P" : "S"}</td><td class="n">${span(o.chance)}</td>
         <td class="n">${pct(o.dps_pct)}</td><td class="n">${pct(o.ehp_pct)}</td><td class="n">${pct(o.score)}</td></tr>`).join("")}</table></div>
       <p class="muted">${esc(r.note)} ${T("Purple = only from desecration.", "Fioletowe = tylko z desecration.")}</p></div>`;
   } catch (e) { $("out").innerHTML = `<div class="card err">${esc(e.message)}</div>`; }

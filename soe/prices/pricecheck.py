@@ -185,6 +185,8 @@ def annotate_tiers(item: dict, kb) -> None:
 
     groups = pool_by_group(kb, base, 100)  # every tier of the base, so T1 is the best there is
     sole = sole_groups(item, kb, kb.base(base))
+    if sole is None:
+        return
     for m in item["mods"]:
         if m["source"] in ("implicit", "rune", "enchant", "desecrated") or m.get("tier"):
             continue
@@ -192,7 +194,7 @@ def annotate_tiers(item: dict, kb) -> None:
         if len(found) != 1:
             continue
         side, grp, tier = found[0]
-        if sole is not None and sole.get(m["text"]) != (side, grp):
+        if sole.get(m["text"]) != (side, grp):
             continue
         tiers = groups.get((side, grp)) or []
         if not 1 <= tier <= len(tiers) or " / " in tiers[tier - 1]["text"]:
