@@ -93,3 +93,17 @@ def test_item_analysis_counts_mods(s):
     gloves = item_analysis(s, "Gloves")["affixes"]  # a crafted mod may take no slot
     assert (gloves["open_suffix"], gloves["open_suffix_max"]) == (0, 1)
     assert s.pob.summary() == s.base
+
+
+def test_saved_icons_never_wait_for_a_download(tmp_path, monkeypatch):
+    from soe.web import icons
+
+    (tmp_path / "a.webp").write_bytes(b"x")
+    monkeypatch.setattr(icons, "DIR", tmp_path)
+    monkeypatch.setattr(icons, "_index", {"item:chaos orb": {"file": "a.webp"}, "item:gone": {"file": "b.webp"},
+                                          "item:none": {"file": None}})
+    with icons._lock:  # held while another icon is fetched
+        assert icons.cached_icon("Chaos Orb") == tmp_path / "a.webp"
+        assert [icons.cached_icon(n) for n in ("Gone", "None", "Never asked")] == [None] * 3
+    monkeypatch.setattr(icons, "_index", None)  # not read yet
+    assert icons.cached_icon("Chaos Orb") is None

@@ -515,7 +515,7 @@ async def icon(name: str, kind: str = "item", fallback: str | None = None):
 
     from fastapi import HTTPException
 
-    from soe.web.icons import icon_file
+    from soe.web.icons import cached_icon, icon_file
 
     global _ICON_POOL
     if _ICON_POOL is None:
@@ -523,7 +523,7 @@ async def icon(name: str, kind: str = "item", fallback: str | None = None):
     loop = asyncio.get_running_loop()
     for n in [name, fallback]:
         if n:
-            p = await loop.run_in_executor(_ICON_POOL, icon_file, n, kind)
+            p = cached_icon(n, kind) or await loop.run_in_executor(_ICON_POOL, icon_file, n, kind)
             if p:
                 return FileResponse(p, headers={"Cache-Control": "public, max-age=604800"})
     raise HTTPException(404, "no icon")

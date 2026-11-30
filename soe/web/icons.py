@@ -57,6 +57,12 @@ def _get(url: str) -> bytes:
         return r.read()
 
 
+def cached_icon(name: str, kind: str = "item") -> Path | None:
+    """The icon if it is already on disk. Never waits for a download of another one (no lock, no network)."""
+    hit = (_index or {}).get(f"{kind}:{name.lower()}")
+    return DIR / hit["file"] if hit and hit.get("file") and (DIR / hit["file"]).exists() else None
+
+
 def icon_file(name: str, kind: str = "item") -> Path | None:
     """Local path of the icon for an item / gem name (kind 'skill' = the round skill icon), or None."""
     key = f"{kind}:{name.lower()}"

@@ -52,7 +52,7 @@ input[type=number] { width: 70px; }
 .notes { margin-top: 10px; font-size: 12px; color: var(--muted); }
 .notes summary { cursor: pointer; color: var(--gold); }
 .notes ul { margin: 6px 0 0; padding-left: 18px; }
-.hist button.step { display: block; width: 100%; text-align: left; background: none; border: 0; color: inherit; font: inherit; padding: 2px 0; cursor: pointer; }
+.hist button.step { width: 100%; text-align: left; background: none; border: 0; color: inherit; font: inherit; padding: 2px 0; cursor: pointer; }
 .hist button.step:hover, .hist button.step.on { background: var(--panel-2); }
 textarea { width: 100%; min-height: 90px; background: var(--panel-3); color: var(--text); border: 1px solid var(--line);
   border-radius: 4px; padding: 8px; font: 12px var(--mono); }
@@ -61,6 +61,22 @@ textarea { width: 100%; min-height: 90px; background: var(--panel-3); color: var
 .opt { display: block; width: 100%; margin-top: 8px; padding: 8px 10px; }
 .opt .mod.p, .opt .mod.s { text-align: left; }
 .mod.unk { color: var(--warn); }
+/* item icons */
+span.ico img:not([src]), .art img:not([src]) { visibility: hidden; }
+.art { display: grid; place-items: center; width: 112px; height: 124px; margin: 0 auto 8px; border: 1px solid var(--rar); border-radius: 2px;
+  background: radial-gradient(circle at 50% 42%, color-mix(in srgb, var(--rar) 26%, transparent), transparent 72%), #0a0f0e;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .7), inset 0 0 14px rgba(0, 0, 0, .85); }
+.art img { max-width: 100px; max-height: 112px; object-fit: contain; filter: drop-shadow(0 2px 2px rgba(0, 0, 0, .7)); }
+.with-ico { display: inline-flex; align-items: center; gap: 6px; }
+.with-ico.om { display: flex; margin: 3px 0 0 3px; gap: 9px; }
+.acts .btn { display: inline-flex; align-items: center; gap: 7px; padding: 3px 9px 3px 3px; --ico: 32px; }
+.results .bases { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); }
+.results .bases button { display: flex; align-items: center; gap: 10px; padding: 5px 8px; border: 0; background: none; color: inherit;
+  font: inherit; text-align: left; cursor: pointer; --ico: 44px; }
+.results .bases button:hover { background: var(--panel-2); }
+.results .bases .muted { display: block; }
+.hist button.step { display: flex; align-items: flex-start; gap: 8px; }
+.hist .icons { display: flex; flex: none; gap: 2px; }
 /* currency */
 .group { margin-bottom: 8px; }
 .group h4 { margin: 0 0 4px; font-size: 12px; color: var(--gold); font-weight: 600; }
@@ -79,7 +95,7 @@ td.n { text-align: right; font-family: var(--mono); font-size: 12px; }
 .hist { max-height: 220px; overflow-y: auto; font-size: 12px; }
 .hist div { padding: 2px 0; border-bottom: 1px solid rgba(255,255,255,.03); }
 .hist b { color: var(--gold-2); font-weight: 600; }
-.results { max-height: 240px; overflow-y: auto; border: 1px solid var(--line); border-radius: 4px; margin-top: 6px; }
+.results { max-height: 300px; overflow-y: auto; border: 1px solid var(--line); border-radius: 4px; margin-top: 6px; }
 .results div { padding: 4px 8px; cursor: pointer; font-size: 13px; }
 .results div:hover { background: var(--panel-2); }
 </style>
@@ -129,8 +145,8 @@ td.n { text-align: right; font-family: var(--mono); font-size: 12px; }
         <h3 data-pl="Omeny">Omens</h3>
         <div class="omens">
           <label><input type="radio" name="side" value="" checked> <span data-pl="bez strony">no side</span></label>
-          <label><input type="radio" name="side" value="Sinistral"> <span data-pl="Sinistral (prefiks)">Sinistral (prefix)</span></label>
-          <label><input type="radio" name="side" value="Dextral"> <span data-pl="Dextral (sufiks)">Dextral (suffix)</span></label>
+          <label><input type="radio" name="side" value="Sinistral"> <span class="ico"><img alt="" data-ic="Omen of Sinistral Exaltation"></span> <span data-pl="Sinistral (prefiks)">Sinistral (prefix)</span></label>
+          <label><input type="radio" name="side" value="Dextral"> <span class="ico"><img alt="" data-ic="Omen of Dextral Exaltation"></span> <span data-pl="Dextral (sufiks)">Dextral (suffix)</span></label>
           <div id="omens"></div>
         </div>
         <h3 data-pl="Waluta">Currency</h3>
@@ -169,6 +185,47 @@ async function api(path, body) {
   return j;
 }
 
+// ---- icons: only what is on screen or close to it, two at a time. A first fetch from poe2db is slow and a browser opens just a few
+// connections, so icons must never hold up the player's clicks.
+const icons = {};  // name -> "wait", "ok" or "none"
+const icQueue = [];
+let icBusy = 0;
+const icUrl = n => "/api/icon?name=" + encodeURIComponent(n);
+const icImg = n => `<img alt="" data-ic="${esc(n)}"${icons[n] === "ok" ? ` src="${esc(icUrl(n))}"` : ""}>`;
+const ico = (n, size) => `<span class="ico"${size ? ` style="--ico:${size}px"` : ""}>${n ? icImg(n) : ""}</span>`;
+// steps of the Well of Souls are not items (both languages: a step keeps the language it was made in)
+const NO_ITEM = {"Reveal": "", "Odkryj": "", "Reroll the options": "Omen of Abyssal Echoes", "Losuj opcje ponownie": "Omen of Abyssal Echoes"};
+const stepIcons = h => [NO_ITEM[h.action] ?? h.action, ...h.omens].map(x => ico(x)).join("");
+const icOnPage = n => [...document.querySelectorAll("img[data-ic]")].filter(x => x.dataset.ic === n);
+function icNext() {
+  while (icBusy < 2 && icQueue.length) {
+    const {n, again} = icQueue.shift();
+    if (!icOnPage(n).length) { delete icons[n]; continue; }  // the list changed meanwhile
+    icBusy++;
+    const im = new Image();
+    im.onload = () => { icons[n] = "ok"; icOnPage(n).forEach(x => { x.src = im.src; }); icBusy--; icNext(); };
+    im.onerror = () => {
+      if (again) icons[n] = "none"; else setTimeout(() => { icQueue.push({n, again: true}); icNext(); }, 3000);
+      icBusy--; icNext();
+    };
+    im.src = icUrl(n) + (again ? "&retry=1" : "");
+  }
+}
+const icSeen = new IntersectionObserver(list => {
+  for (const e of list) {
+    if (!e.isIntersecting) continue;
+    icSeen.unobserve(e.target);
+    const n = e.target.dataset.ic;
+    if (icons[n] === "ok") e.target.src = icUrl(n);
+    else if (!icons[n]) { icons[n] = "wait"; icQueue.push({n}); }
+  }
+  icNext();
+}, {rootMargin: "300px"});
+const icWatch = root => root.querySelectorAll("img[data-ic]:not([src])").forEach(x => icSeen.observe(x));
+new MutationObserver(list => { for (const m of list) for (const x of m.addedNodes) if (x.nodeType === 1) icWatch(x.parentNode || x); })
+  .observe(document.body, {childList: true, subtree: true});
+icWatch(document);
+
 // ---- bases
 async function loadBases() {
   const r = await api("/api/craft/bases");
@@ -180,7 +237,8 @@ function showBases() {
   const q = $("q").value.trim().toLowerCase(), ty = $("type").value;
   const list = bases.filter(b => b.type === ty && (!q || b.name.toLowerCase().includes(q))).slice(0, 60);
   $("bases").hidden = false;
-  $("bases").innerHTML = list.map(b => `<div data-base="${esc(b.name)}">${esc(b.name)} <span class="muted">${T("level", "poziom")} ${b.level}</span></div>`).join("") ||
+  $("bases").scrollTop = 0;
+  $("bases").innerHTML = list.length ? `<div class="bases">${list.map(b => `<button data-base="${esc(b.name)}">${ico(b.name)}<span>${esc(b.name)}<span class="muted">${T("level", "poziom")} ${b.level}</span></span></button>`).join("")}</div>` :
     `<div class="muted">${T("No base matches.", "Żadna baza nie pasuje.")}</div>`;
 }
 async function start(base) {
@@ -255,7 +313,7 @@ function omensFor(a) {
 function renderOmens() {
   const now = new Set(V.actions.flatMap(a => a.omens || []));
   $("omens").innerHTML = OMENS.filter(o => now.has(o)).map(o =>
-    `<label><input type="checkbox" data-omen="${esc(o)}" ${picked.has(o) ? "checked" : ""}> ${esc(o)}</label>`).join("");
+    `<label><input type="checkbox" data-omen="${esc(o)}" ${picked.has(o) ? "checked" : ""}> ${ico(o)} ${esc(o)}</label>`).join("");
 }
 
 const KIND = {transmute: ["Make it magic", "Zrób magiczny"], alchemy: ["Make it rare (4 mods)", "Zrób rzadki (4 mody)"],
@@ -278,7 +336,8 @@ function itemHtml(it) {
     it.implicits.map(m => `<div class="mod impl ${m.enhanced ? "enh" : ""}">${esc(m.text)}${rng(m)}</div>`).join("") +
     it.extra_lines.map(x => `<div class="mod impl">${esc(x)}</div>`).join("") +
     it.sockets.filter(r => r && r.text).map(r => r.text.split(" / ").map(x => `<div class="mod impl">${esc(x)}</div>`).join("")).join("");
-  return `<div class="nm" style="color:var(--r-${it.rarity})">${esc(it.rarity === "Normal" ? it.base : (it.rarity === "Magic" ? T("Magic ", "Magiczny ") : T("Rare ", "Rzadki ")) + it.base)}</div>
+  return `<div class="art" style="--rar:var(--r-${it.rarity})">${icImg(it.base)}</div>
+    <div class="nm" style="color:var(--r-${it.rarity})">${esc(it.rarity === "Normal" ? it.base : (it.rarity === "Magic" ? T("Magic ", "Magiczny ") : T("Rare ", "Rzadki ")) + it.base)}</div>
     <div class="bs">${esc(it.type)} · ilvl ${it.ilvl}${it.sockets.length ? ` · ${T("sockets", "gniazda")}: ${it.sockets.length}` : ""}</div>
     ${it.quality ? `<div class="mod impl">${T("Quality", "Jakość")}: +${it.quality}%${it.quality_type ? ` (${esc(it.quality_type)})` : ""}${it.quality_effect ? `<span class="rng">${esc(it.quality_effect)}</span>` : ""}</div>` : ""}
     ${extra ? `<div class="sep"></div>${extra}` : ""}<div class="sep"></div>
@@ -291,7 +350,7 @@ function itemHtml(it) {
 }
 
 function renderSockets() {
-  $("sockets").innerHTML = V.sockets.map((r, i) => `<label class="sock"><span>${T("Socket", "Gniazdo")} ${i + 1}</span>
+  $("sockets").innerHTML = V.sockets.map((r, i) => `<label class="sock">${ico(r && !r.unknown ? r.name : "", 32)}<span>${T("Socket", "Gniazdo")} ${i + 1}</span>
     <select data-sock="${i}" ${V.reveal || !V.augments.length || (r && r.unknown) ? "disabled" : ""}><option value="">${r ? esc(r.name) : T("empty", "puste")}</option>
     ${V.augments.filter(x => !r || x.name !== r.name).map(x => `<option value="${esc(x.name)}">${esc(x.name)}: ${esc(x.text)}</option>`).join("")}</select></label>`).join("") +
     (V.sockets.length && !V.augments.length ? `<div class="muted">${T("No augment data yet: it comes with the next knowledge base update (Data panel).", "Brak danych o ulepszeniach: pojawią się po aktualizacji bazy wiedzy (panel danych).")}</div>` : "");
@@ -310,7 +369,7 @@ async function showPreview(id) {
   let html;
   try {
     const r = await api(`/api/sim/${V.id}/preview`, {action: id, omens});
-    html = `<b>${esc([id, ...omens].join(" + "))}</b><div class="muted">${esc(r.note)}</div>${r.item ? `<div class="item" style="margin-top:6px">${itemHtml(r.item)}</div>` : ""}`;
+    html = `<b class="with-ico">${[id, ...omens].map(x => ico(x)).join("")}${esc([id, ...omens].join(" + "))}</b><div class="muted">${esc(r.note)}</div>${r.item ? `<div class="item" style="margin-top:6px">${itemHtml(r.item)}</div>` : ""}`;
   } catch (e) { html = `<span class="err">${esc(e.message)}</span>`; }
   if (no === previewNo && V && V.foreseeing) $("preview").innerHTML = html;
 }
@@ -328,7 +387,7 @@ async function showStep(n) {
       <label>${T("Step", "Krok")} <input type="number" id="gostep" min="0" max="${r.of}" value="${n}"> / ${r.of}</label>
       <button class="btn small" data-go="${n + 1}" ${n >= r.of ? "disabled" : ""}>→</button>
       <span class="muted">${r.cost_divine} div</span></div>
-      <div class="muted" style="margin-top:4px">${r.action ? `<b>${esc([r.action, ...r.omens].join(" + "))}</b><br>${esc(r.note)}` : V.imported ? T("The item you loaded", "Wczytany item") : T("The fresh base", "Świeża baza")}</div>
+      <div class="muted" style="margin-top:4px">${r.action ? `<b class="with-ico">${stepIcons(r)}${esc([r.action, ...r.omens].join(" + "))}</b><br>${esc(r.note)}` : V.imported ? T("The item you loaded", "Wczytany item") : T("The fresh base", "Świeża baza")}</div>
       <div class="item">${itemHtml(r.item)}</div>
       <div class="row" style="margin-top:8px"><button class="btn small primary" data-branch="${n}">${T("Continue from here", "Craftuj dalej od tego kroku")}</button>
       <button class="btn small" data-closereplay="1">${T("Close", "Zamknij")}</button></div>`;
@@ -356,10 +415,10 @@ function render() {
   const groups = {};
   for (const a of V.actions) (groups[a.kind] = groups[a.kind] || []).push(a);
   $("acts").innerHTML = Object.entries(groups).map(([k, list]) => `<div class="group"><h4>${esc(T(...(KIND[k] || [k, k])))}</h4>
-    <div class="acts">${k === "vaal" ? `<select id="outcome" ${V.foreseeing ? "disabled" : ""} aria-label="${T("Result", "Wynik")}"><option value="">${T("Random result", "Losowy wynik")}</option>${list[0].outcomes.map(o => `<option value="${esc(o.id)}">${esc(o.label)}</option>`).join("")}</select>` : ""}${list.map(a => `<button class="btn small" data-act="${esc(a.id)}" title="${esc(a.mod || "")}">${esc(a.id.replace("Essence of ", "Ess. "))}</button>`).join("")}</div></div>`).join("") ||
+    <div class="acts">${k === "vaal" ? `<select id="outcome" ${V.foreseeing ? "disabled" : ""} aria-label="${T("Result", "Wynik")}"><option value="">${T("Random result", "Losowy wynik")}</option>${list[0].outcomes.map(o => `<option value="${esc(o.id)}">${esc(o.label)}</option>`).join("")}</select>` : ""}${list.map(a => `<button class="btn small" data-act="${esc(a.id)}" title="${esc(a.mod || "")}">${ico(a.id)}${esc(a.id.replace("Essence of ", "Ess. "))}</button>`).join("")}</div></div>`).join("") ||
     `<div class="muted">${V.reveal ? T("Pick a revealed mod first.", "Najpierw wybierz odkryty mod.") : V.corrupted ? T("Corrupted: no more currency. Augments still go into its sockets.", "Skorumpowany: waluty już nie działają. W gniazda nadal można włożyć ulepszenia.") : T("Nothing more can be used on this item.", "Na tym itemie nic więcej nie da się użyć.")}</div>`;
   // history + cost
-  $("hist").innerHTML = V.history.map((h, i) => `<div><button class="step" data-go="${i + 1}" title="${T("Show the item after this step", "Pokaż item po tym kroku")}">${i + 1}. <b>${esc(h.action)}</b>${h.omens.length ? " + " + esc(h.omens.join(", ")) : ""}<br><span class="muted">${esc(h.note)}</span></button></div>`).reverse().join("") ||
+  $("hist").innerHTML = V.history.map((h, i) => `<div><button class="step" data-go="${i + 1}" title="${T("Show the item after this step", "Pokaż item po tym kroku")}"><span class="icons">${stepIcons(h)}</span><span>${i + 1}. <b>${esc(h.action)}</b>${h.omens.length ? " + " + esc(h.omens.join(", ")) : ""}<br><span class="muted">${esc(h.note)}</span></span></button></div>`).reverse().join("") ||
     `<div class="muted">${T("Click a currency to start.", "Kliknij walutę, żeby zacząć.")}</div>`;
   const n = Object.values(V.spent).reduce((a, b) => a + b, 0);
   $("cost").textContent = n ? `${n} ${T("used", "użyć")} · ${V.cost_divine} div${V.unpriced.length ? " + " + T("unpriced", "bez ceny") + ": " + V.unpriced.length : ""}` : "";
@@ -379,7 +438,7 @@ function renderAdvice() {
   if (!V.advice.length) { $("advice").innerHTML = `<div class="muted">${V.foreseeing ? T("Hinekora's Lock knows the real result: point at a currency.", "Hinekora's Lock zna prawdziwy wynik: najedź na walutę.") : V.reveal ? T("Pick a revealed mod first.", "Najpierw wybierz odkryty mod.") : T("No currency moves this item forward now.", "Żadna waluta teraz nie przybliża tego itemu.")}</div>`; return; }
   $("advice").innerHTML = `<div class="muted" style="margin-bottom:4px">${T("You have", "Masz")} ${V.have}/${wanted.length}. ${T("One step of each:", "Jeden krok każdą walutą:")}</div>
     <table><tr><th>${T("Currency", "Waluta")}</th><th class="n">${T("adds", "doda")}</th><th class="n">${T("loses", "zabierze")}</th><th class="n">${T("price", "cena")}</th><th></th></tr>
-    ${V.advice.map(a => `<tr><td>${esc(a.action)}${a.omens.length ? `<div class="muted">+ ${esc(a.omens.join(", "))}</div>` : ""}</td>
+    ${V.advice.map(a => `<tr><td><span class="with-ico">${ico(a.action)}${esc(a.action)}</span>${a.omens.map(o => `<div class="muted with-ico om">${ico(o, 20)}${esc(o)}</div>`).join("")}</td>
       <td class="n ${a.gain_pct ? "up" : ""}">${a.gain_pct}%</td><td class="n ${a.lose_pct ? "down" : ""}">${a.lose_pct}%</td>
       <td class="n">${a.price_divine != null ? a.price_divine + " div" : "?"}</td>
       <td><button class="btn small" data-adv='${esc(JSON.stringify({action: a.action, omens: a.omens}))}'>${T("Use", "Użyj")}</button></td></tr>`).join("")}</table>
