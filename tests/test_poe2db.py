@@ -31,3 +31,25 @@ def test_offline_never_fetches(monkeypatch, tmp_path):
     monkeypatch.setattr(poe2db, "_mem", {})
     monkeypatch.setattr(poe2db, "_get", lambda url: (_ for _ in ()).throw(AssertionError("network in offline mode")))
     assert poe2db.page_data("Rings") is None  # conftest sets SOE_POE2DB=offline
+
+
+def test_mods_with_two_lines_stay_apart(monkeypatch, tmp_path):
+    import json
+    import time
+
+    assert poe2db._clean("<b>(12-18)</b>% increased Attack Speed<br>Companions have <i>5</i>% more") == \
+        "(12-18)% increased Attack Speed / Companions have 5% more"
+    # a page saved before the lines were kept apart is fetched again; offline the old copy still works
+    page = SAMPLE.read_text(encoding="utf-8")
+    monkeypatch.setattr(poe2db, "DIR", tmp_path)
+    monkeypatch.setattr(poe2db, "_mem", {})
+    (tmp_path / "Rings.json").write_text(json.dumps({"fetched": time.time(), "normal": ["old"]}))
+    assert poe2db.page_data("Rings")["normal"] == ["old"]
+    poe2db._mem.clear()
+    calls = []
+    monkeypatch.setattr(poe2db, "offline", lambda: False)
+    monkeypatch.setattr(poe2db, "_get", lambda url: calls.append(url) or page.encode("utf-8"))
+    assert poe2db.page_data("Rings")["format"] == poe2db.FORMAT
+    poe2db._mem.clear()
+    poe2db.page_data("Rings")
+    assert len(calls) == 1

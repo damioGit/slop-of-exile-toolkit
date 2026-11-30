@@ -75,6 +75,15 @@ td { padding: 1px 0; } td.n { text-align: right; font-family: var(--mono); font-
 .bar button.on { color: var(--gold-2); background: rgba(200,170,110,.16); }
 .star { background: none; border: 0; padding: 0 4px 0 0; cursor: pointer; color: var(--muted); font-size: 13px; line-height: 1; }
 .star.on { color: var(--gold-2); }
+.rolls { max-height: 280px; overflow-y: auto; padding-right: 10px; margin-top: 6px; }
+.roll { display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; gap: 6px; width: 100%; text-align: left; background: none;
+  border: 0; border-bottom: 1px solid rgba(255,255,255,.04); color: #a9a9ff; font: inherit; font-size: 12px; padding: 3px 0; cursor: pointer; }
+.roll:hover { background: rgba(255,255,255,.05); }
+.roll .sd, .roll .ch { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+.roll .ch { color: var(--gold); white-space: nowrap; }
+.roll .st { color: var(--gold-2); }
+.rtiers { padding: 2px 0 6px 20px; font-size: 11px; color: var(--muted); }
+.act-btn.on { color: var(--gold-2); border-color: var(--gold); }
 .chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
 .chip { font-size: 11px; padding: 0 6px; border: 1px solid var(--line-2); border-radius: 10px; color: var(--muted); }
 </style>
@@ -237,6 +246,52 @@ function onFilter(el) {
   if (box2) box2.scrollTop = top;
 }
 
+// ---- what can still roll
+let rollsOpen = false, rollSide = "", rollShown = null;
+const span = (a, b, f = x => x) => a === b ? String(f(a)) : `${f(a)}–${f(b)}`;
+const pct = v => v >= 10 ? Math.round(v) : v >= 1 ? v.toFixed(1) : v.toFixed(2);
+
+function renderRolls(r) {
+  if (!r) return "";
+  let h = `<div class="sec"><h4>${T("What can still roll", "Co jeszcze może się wylosować")}</h4>`;
+  if (!r.possible) return h + `<div class="flat">${esc(r.why)}</div></div>`;
+  const [p, s] = [r.open.Prefix, r.open.Suffix];
+  const full = {"Chaos Orb": T("No free slot: a Chaos Orb swaps a random mod.", "Brak wolnych miejsc: Chaos Orb podmieni losowy mod."),
+    "Regal Orb": T("Full for a magic item: a Regal Orb makes it rare and adds a mod.", "Pełny jak na magiczny: Regal Orb zrobi z niego rzadki i doda mod.")}[r.currency];
+  h += `<div>${full ? esc(full) : `${T("Free slots: prefixes", "Wolne miejsca: prefiksy")} <b>${span(...p)}</b> · ${T("suffixes", "sufiksy")} <b>${span(...s)}</b>`}</div>`;
+  if (!full && r.open_total[0] === 0) h += `<div class="warn">${T("It may already be full.", "Może już nie mieć wolnego miejsca.")}</div>`;
+  if (r.sets > 1) h += `<div class="src">${T(`These lines fit ${r.sets} different sets of mods, so some numbers are ranges.`, `Te linie pasują do różnych zestawów modów (${r.sets}), więc część liczb to zakresy.`)}</div>`;
+  const wanted = r.rows.filter(x => x.valuable).length;
+  h += `<div class="chips"><button class="act-btn ${rollsOpen ? "on" : ""}" data-r="toggle">${rollsOpen ? T("Hide the list", "Ukryj listę") : T("Show the mods", "Pokaż mody")} (${r.rows.length}${wanted ? ` · ★ ${wanted}` : ""})</button>`;
+  if (!rollsOpen) return h + `</div></div>`;
+  for (const [id, label] of [["", T("All", "Wszystkie")], ["Prefix", T("Prefixes", "Prefiksy")], ["Suffix", T("Suffixes", "Sufiksy")]])
+    h += `<button class="act-btn ${rollSide === id ? "on" : ""}" data-r="side" data-side="${id}">${label}</button>`;
+  h += `</div><div class="src" style="margin-top:6px">${T("Chance that the next mod is of this kind (any tier), with", "Szansa, że następny mod będzie tego rodzaju (dowolny tier), przez")} <b>${esc(r.currency)}</b>. ${T("The text is the best tier at this item level; click for all.", "Tekst to najlepszy tier przy tym poziomie itemu; kliknij, żeby zobaczyć wszystkie.")}${r.weights === "equal" ? " " + T("No poe2db weights for this base: every tier counts the same.", "Brak wag z poe2db dla tej bazy: każdy tier liczy się tak samo.") : ""}</div>`;
+  const rows = r.rows.map((x, i) => ({x, i})).filter(({x}) => !rollSide || x.type === rollSide)
+    .sort((a, b) => (b.x.valuable ? 1 : 0) - (a.x.valuable ? 1 : 0));  // the player's own marks first, then by chance
+  h += `<div class="rolls">`;
+  for (const {x, i} of rows) {
+    h += `<button class="roll" data-r="row" data-i="${i}"><span class="sd">${x.type === "Prefix" ? "P" : "S"}</span>
+      <span>${x.valuable ? `<span class="st" title="${T("Its best tier here meets your rule", "Jego najlepszy tier spełnia Twoją regułę")}">★ </span>` : ""}${x.text.split(" / ").map(esc).join("<br>")}</span>
+      <span class="ch">${span(...x.chance, pct)}%</span></button>`;
+    if (rollShown === i)
+      h += `<div class="rtiers">${x.tiers.map(t => `<div>T${t.tier}: ${esc(t.text)} <span class="flat">(ilvl ${t.level})</span></div>`).join("")}
+        <div>${T(`When it hits, it is the best of these ${x.best_share}% of the time.`, `Gdy trafi, najlepszy z tych tierów wypada w ${x.best_share}% przypadków.`)}${x.all_tiers > x.tiers.length ? " " + T(`Better tiers that need a higher item level: ${x.all_tiers - x.tiers.length}.`, `Lepsze tiery wymagające wyższego poziomu itemu: ${x.all_tiers - x.tiers.length}.`) : ""}</div></div>`;
+  }
+  return h + `</div></div>`;
+}
+
+function onRoll(el) {
+  const d = el.dataset;
+  if (d.r === "toggle") rollsOpen = !rollsOpen;
+  else if (d.r === "side") { rollSide = d.side; rollShown = null; }
+  else if (d.r === "row") rollShown = rollShown === Number(d.i) ? null : Number(d.i);
+  const box = out.querySelector(".rolls"), top = box && d.r === "row" ? box.scrollTop : 0;
+  render(cur);
+  const box2 = out.querySelector(".rolls");
+  if (box2) box2.scrollTop = top;
+}
+
 function renderMods(item) {
   if (!item.mods || !item.mods.length) return "";
   let h = `<div class="sec mods"><h4>${T("Mods", "Mody")}</h4>`;
@@ -295,7 +350,7 @@ function render(res) {
   if (it.unidentified) meta.push(T("unidentified", "niezidentyfikowany"));
   if (meta.length) h += `<div class="base">${meta.join(" · ")}</div>`;
   h += `</div></div>`;
-  h += renderPrice(res.price) + renderFilters() + renderBuild(res.build) + renderMods(it) + renderHistory();
+  h += renderPrice(res.price) + renderFilters() + renderBuild(res.build) + renderMods(it) + renderRolls(res.rolls) + renderHistory();
   out.innerHTML = h;
   fit();
 }
@@ -332,7 +387,7 @@ async function show(promise, keepFilters) {
     await loadHistory();
     if (no !== showNo) return;
     cur = res;
-    if (!keepFilters) { search = startSearch(res.options); filtersOpen = false; }
+    if (!keepFilters) { search = startSearch(res.options); filtersOpen = false; rollShown = null; rollsOpen = false; rollSide = ""; }
     render(res);
   } catch (e) {
     if (no !== showNo) return;
@@ -368,6 +423,8 @@ document.getElementById("btnPin").onclick = async () => {
 out.addEventListener("click", async e => {
   const f = e.target.closest("[data-f]");
   if (f) { onFilter(f); return; }
+  const rl = e.target.closest("[data-r]");
+  if (rl && cur) { onRoll(rl); return; }
   const sv = e.target.closest("[data-save]");
   if (sv && cur) {
     e.preventDefault();

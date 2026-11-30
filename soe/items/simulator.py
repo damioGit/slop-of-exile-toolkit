@@ -26,11 +26,10 @@ from collections import Counter
 from soe.i18n import t
 from soe.items import crafter as C
 from soe.items.craft import family, pool_by_group
+from soe.items.rolls import affix_limits, special_limits
 from soe.kb import poe2db
 
 SIDES = C.SIDES
-MAX_MAGIC = 1   # per side
-MAX_RARE = 3
 TRANSMUTE_MIN = {"Orb of Transmutation": 0, "Greater Orb of Transmutation": 44, "Perfect Orb of Transmutation": 70}
 AUGMENT_MIN = {"Orb of Augmentation": 0, "Greater Orb of Augmentation": 44, "Perfect Orb of Augmentation": 70}
 REGAL_MIN = {"Regal Orb": 0, "Greater Regal Orb": 35, "Perfect Regal Orb": 50}
@@ -218,12 +217,17 @@ class Sim:
     def counts(self) -> Counter:
         return Counter(m["type"] for m in self.mods)
 
-    def cap(self) -> int:
-        return MAX_MAGIC if self.rarity == "Magic" else MAX_RARE
+    def cap(self, side: str, rare: bool = False) -> int:
+        """How many mods fit on a side now (rare: once the item is rare). Some bases change it: a Dusk Amulet has
+        4 prefixes and 2 suffixes."""
+        return affix_limits(self.base, "Rare" if rare or self.rarity != "Magic" else "Magic")[side]
+
+    def slots(self) -> int:
+        return sum(self.cap(s) for s in SIDES)
 
     def open_sides(self) -> list[str]:
         c = self.counts()
-        return [s for s in SIDES if c[s] < self.cap()]
+        return [s for s in SIDES if c[s] < self.cap(s)]
 
     def _add(self, min_level: int = 0, side: str | None = None) -> dict | None:
         sides = [s for s in self.open_sides() if side is None or s == side]
@@ -254,13 +258,13 @@ class Sim:
             out += [{"id": k, "kind": "transmute"} for k in TRANSMUTE_MIN]
             out.append({"id": "Orb of Alchemy", "kind": "alchemy"})
         elif r == "Magic":
-            if n < 2:
+            if n < self.slots():
                 out += [{"id": k, "kind": "augment"} for k in AUGMENT_MIN]
             out += [{"id": k, "kind": "regal"} for k in REGAL_MIN]
             out += [{"id": e, "kind": "essence", "mod": t_} for e, t_ in self._essences(perfect=False)]
             out.append({"id": "Orb of Annulment", "kind": "annul"})
         elif r == "Rare":
-            if n < 6:
+            if n < self.slots():
                 out += [{"id": k, "kind": "exalt", "omens": ["Omen of Sinistral Exaltation", "Omen of Dextral Exaltation",
                                                              GREATER_EX]}
                         for k in ("Exalted Orb", "Greater Exalted Orb", "Perfect Exalted Orb")]
@@ -274,7 +278,7 @@ class Sim:
             out += [{"id": e, "kind": "perfect_essence", "mod": t_,
                      "omens": ["Omen of Sinistral Crystallisation", "Omen of Dextral Crystallisation"]}
                     for e, t_ in self._essences(perfect=True)]
-            if n < 6 and not any(m.get("des") for m in self.mods):
+            if n < self.slots() and not any(m.get("des") for m in self.mods):
                 out += [{"id": b, "kind": "bone", "omens": ["Omen of Sinistral Necromancy", "Omen of Dextral Necromancy",
                                                             C.ECHOES]} for b in self.bones]
         if any(m.get("vals") and not m.get("frac") for m in self.mods) or any(i["vals"] for i in self.implicits):
@@ -419,6 +423,8 @@ class Sim:
             em = self._ess_mod(e)
             if any(em["fams"] & m["fams"] for m in self.mods):
                 raise ValueError(t("The item already has a mod of that family.", "Item ma już mod z tej rodziny."))
+            if self.counts()[em["type"]] >= self.cap(em["type"], rare=True):
+                raise ValueError(t("No room on that side.", "Brak miejsca po tej stronie."))
             self.rarity = "Rare"
             self.mods.append(em)
             return t(f"Rare with {self._txt(em)}", f"Rzadki z {self._txt(em)}")
@@ -480,10 +486,10 @@ class Sim:
             if any(em["fams"] & m["fams"] for m in self.mods):
                 raise ValueError(t("The item already has a mod of that family.", "Item ma już mod z tej rodziny."))
             cands = [m for m in self.mods if side is None or m["type"] == side]
-            if self.counts()[em["type"]] >= 3:
+            if self.counts()[em["type"]] >= self.cap(em["type"]):
                 cands = [m for m in cands if m["type"] == em["type"]]
             gone = self._remove(cands)
-            if self.counts()[em["type"]] >= 3:
+            if self.counts()[em["type"]] >= self.cap(em["type"]):
                 if gone:
                     self.mods.append(gone)
                 raise ValueError(t("Its side is full and nothing there can go.", "Jego strona jest pełna i nic stamtąd nie może zejść."))
@@ -548,6 +554,11 @@ class Sim:
     def assumptions(self) -> list[str]:
         """What this item's simulation relies on although no source states it."""
         out = []
+        if special_limits(self.base):
+            out.append(t("This base changes how many mods fit on a rare. While the item is magic, a side has one mod "
+                         "at most, or none if the base takes all of that side away.",
+                         "Ta baza zmienia limit modów na rzadkim itemie. Gdy item jest magiczny, strona ma najwyżej "
+                         "jeden mod albo żadnego, jeśli baza odbiera całą tę stronę."))
         if self.quality_item or self.catalysts:
             out.append(t("Quality goes straight to its maximum (20%, more with a maximum quality mod): how much one "
                          "currency adds is not published, so it is not in the cost. Losing that mod leaves the "
@@ -752,7 +763,7 @@ class Sim:
                       }.get(self.quality_item)
         return {"base": self.base["name"], "type": self.base["type"], "ilvl": self.ilvl, "rarity": self.rarity,
                 "mods": [_view_mod(m, self.want, self._scale(m)) for m in mods],
-                "open": {s: self.cap() - self.counts()[s] for s in SIDES},
+                "open": {s: self.cap(s) - self.counts()[s] for s in SIDES},
                 "implicits": [{"text": self._txt(i), "range": i["text"] if i["vals"] else None,
                                "enhanced": bool(i["vals"] and self._scale(i))} for i in self.implicits],
                 "enchants": [{"text": self._txt(e), "range": e["text"] if e["vals"] else None} for e in self.enchants],

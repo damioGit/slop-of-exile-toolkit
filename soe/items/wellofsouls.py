@@ -109,7 +109,7 @@ def analyse(kb, item_text: str, bone: str, side: str | None = None, session=None
                     if not e:
                         continue
                     try:
-                        w = session.pob.whatif(slot=slot, item_raw=raw + "\n" + _mid(e["text"]))
+                        w = session.pob.whatif(slot=slot, item_raw=raw + "\n" + _mid(e["text"]).replace(" / ", "\n"))
                     except Exception:
                         continue
                     w.pop("points", None)

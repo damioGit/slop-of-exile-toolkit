@@ -55,18 +55,18 @@ def _poe2db_lines(ctx: str) -> list[str]:
     data = None
     if f.exists():
         data = json.loads(f.read_text(encoding="utf-8"))
-    if (data is None or time.time() - data.get("fetched", 0) > poe2db.TTL) and not poe2db.offline():
+    if (data is None or data.get("format") != poe2db.FORMAT or time.time() - data.get("fetched", 0) > poe2db.TTL) and not poe2db.offline():
         try:
             if ctx == "relic":
                 d = poe2db.page_data("Relics")
-                lines = [norm(m["text"]) for m in (d or {}).get("normal", [])]
+                lines = [norm(ln) for m in (d or {}).get("normal", []) for ln in m["text"].split(" / ")]
             else:
                 page, tabs = {"waystone": ("Waystones", ["WaystonesMods", "DesecratedWaystoneMods"]),
                               "tablet": ("Tablet", ["PrecursorTowersMods"])}[ctx]
                 raw = poe2db._get(f"https://poe2db.tw/us/{page}").decode("utf-8", "replace")
                 lines = [ln for tab in tabs for ln in _table_lines(raw, tab)]
             if lines:
-                data = {"fetched": time.time(), "lines": sorted(set(lines))}
+                data = {"format": poe2db.FORMAT, "fetched": time.time(), "lines": sorted(set(lines))}
                 poe2db.DIR.mkdir(parents=True, exist_ok=True)
                 f.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
         except (urllib.error.URLError, OSError, TimeoutError, ValueError, KeyError):

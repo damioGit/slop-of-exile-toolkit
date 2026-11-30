@@ -26,6 +26,7 @@ from urllib.parse import unquote
 ROOT = Path(__file__).resolve().parents[2]
 DIR = ROOT / "data" / "poe2db"
 TTL = 7 * 24 * 3600
+FORMAT = 2  # of the saved pages: a copy with another one is fetched again (2: the lines of a mod are split by " / ")
 UA = "Mozilla/5.0 (slop-of-exile-helper; crafting odds)"
 _lock = threading.Lock()
 _mem: dict[str, dict] = {}
@@ -86,7 +87,8 @@ def all_pages(kb) -> list[str]:
 # ---------------------------------------------------------------- fetch and parse
 
 def _clean(s: str) -> str:
-    s = re.sub(r"<[^>]+>", "", s or "")
+    s = re.sub(r"\s*<br\s*/?>\s*", " / ", s or "", flags=re.I)  # a mod with two lines, written like in PoB's data
+    s = re.sub(r"<[^>]+>", "", s)
     s = html.unescape(s).replace("—", "-").replace("—", "-")
     return re.sub(r"\s+", " ", s).strip()
 
@@ -145,7 +147,7 @@ def parse(page: str, page_html: str) -> dict:
             out.append(row)
         return out
 
-    return {"page": page, "fetched": time.time(), "class": (d.get("opt") or {}).get("ItemClassesCode"),
+    return {"page": page, "format": FORMAT, "fetched": time.time(), "class": (d.get("opt") or {}).get("ItemClassesCode"),
             "normal": mods(d.get("normal"), "normal"),
             "desecrated": mods(d.get("desecrated"), "desecrated"),
             "essence": mods((d.get("essence") or []) + (d.get("perfect_essence") or []), "essence")}
@@ -170,7 +172,7 @@ def page_data(page: str, refresh: bool = False) -> dict | None:
         data = None
         if f.exists():
             data = json.loads(f.read_text(encoding="utf-8"))
-        stale = data is None or refresh or time.time() - data.get("fetched", 0) > TTL
+        stale = data is None or refresh or data.get("format") != FORMAT or time.time() - data.get("fetched", 0) > TTL
         if stale and not offline():
             try:
                 fresh = parse(page, _get(f"https://poe2db.tw/us/{page}").decode("utf-8", "replace"))

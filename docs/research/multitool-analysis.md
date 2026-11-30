@@ -62,7 +62,7 @@ Overlays (separate always-on-top windows, hotkeys, a radial "Selection Wheel"):
 | Price Checker: stat ranges, history, pin | yes: filter panel (mouse only, the overlay never takes the keyboard), pin, history, listings |
 | Price Checker: "valuable" rules | yes: the star next to a mod (from its value up) |
 | Price Checker: stat weights, 7-day chart, resizable layout, socket previews | no |
-| Item Info | part: tier, number of tiers and range of each mod, from plain Ctrl+C; no list of what else can roll |
+| Item Info | yes: tier, number of tiers and range of each mod, free prefixes and suffixes, what else can roll with its chance and tiers, all from plain Ctrl+C |
 | Rune Rewards, Ritual Loot (OCR) | without OCR: list mode, one Ctrl+D per reward |
 | Compare Item, Quick Upgrade | yes, measured in PoB |
 | Well of Souls, instilling | yes, with the value for the build |
@@ -83,5 +83,6 @@ Overlays (separate always-on-top windows, hotkeys, a radial "Selection Wheel"):
 | Keyboard layout, class picker wheel, themes, wallpapers, tray icon | no (dark and light theme only) |
 | Community crafts, service board, coins, leaderboard | no: they need accounts and a server |
 
-Next, by how much they help in game: "what else can roll" in the price check, undo in the filter editor, importing an
-item into the simulator, GGG build planner files.
+Next, by how much they help in game: undo in the filter editor, importing an item into the simulator, GGG build
+planner files. Also: Well of Souls still counts lines instead of mods, and the Forge uses 3 prefixes and 3 suffixes on
+every base (both should use `soe/items/rolls.py`).

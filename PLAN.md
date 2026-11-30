@@ -28,7 +28,7 @@ Principles:
 
 ### Phase 1: league start (before 1.0 goes live)
 1. Desktop shell: tray icon, start/stop, settings, hotkey editor, overlay window manager.
-2. **Price Checker** overlay (done, Ctrl+D; filter panel, pin, mod tiers and "valuable mod" stars since 2026-11-30): item text parser (all rarities, sockets, runes, corrupted, quality, implicits),
+2. **Price Checker** overlay (done, Ctrl+D; filter panel, pin, mod tiers, "valuable mod" stars and "what can still roll" since 2026-11-30): item text parser (all rarities, sockets, runes, corrupted, quality, implicits),
    trade search with stat ranges (the existing trade module), currency/uniques/gems from poe.ninja, history,
    pin, "valuable mods" rules, open on the trade site. Target: under 2 s from hotkey to price.
 3. **Item vs my build** in the same overlay: PoB what-if of the copied item in its slot (DPS/EHP/res/attributes).
@@ -56,8 +56,9 @@ panel check every data source, rebuild what changed and report what broke (see d
 14. Guides (done: 7 short guides EN/PL and links; no 1.8 GB of videos).
 
 ### Still missing
-The full comparison is at the end of docs/research/multitool-analysis.md. Next: "what else can roll" in the price
-check, undo in the filter editor, importing an item into the simulator, GGG build planner files, a tray icon.
+The full comparison is at the end of docs/research/multitool-analysis.md. Next: undo in the filter editor, importing
+an item into the simulator, Well of Souls and the Forge on `soe/items/rolls.py` (mods instead of lines, bases with other
+limits than 3 and 3), GGG build planner files, a tray icon.
 
 ### Not doing
 Service board, MT Coins / trust, Discord-gated anything, premium tiers, MTX hideout downloads, OCR loot scanning in

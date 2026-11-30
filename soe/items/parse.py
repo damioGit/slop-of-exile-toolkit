@@ -63,10 +63,12 @@ class Mod:
     name: str | None = None   # affix name (advanced copy only)
     tier: int | None = None
     ranges: list[tuple[float, float, float]] = field(default_factory=list)  # (value, min, max) per number
+    affix: int | None = None  # advanced copy: lines with the same number are one mod
+    game_kind: str | None = None  # prefix / suffix as the game itself says it (never worked out)
 
     def as_dict(self) -> dict:
         return {"text": self.text, "source": self.source, "kind": self.kind, "name": self.name, "tier": self.tier,
-                "ranges": [list(r) for r in self.ranges]}
+                "ranges": [list(r) for r in self.ranges], "affix": self.affix, "game_kind": self.game_kind}
 
 
 def _blocks(text: str) -> list[list[str]]:
@@ -99,9 +101,10 @@ def _mod(line: str, adv: tuple | None) -> Mod:
     text = _RANGE.sub(r"\1", line).strip()
     mod = Mod(text=text, source=src, ranges=ranges)
     if adv:
-        kind, name, tier = adv
+        kind, name, tier, affix = adv
         if kind and kind.lower() in ("prefix", "suffix"):
-            mod.kind = kind.lower()
+            mod.kind = mod.game_kind = kind.lower()
+        mod.affix = affix
         if kind and kind.lower() == "desecrated" and src == "explicit":
             mod.source = "desecrated"
         mod.name, mod.tier = name or None, int(tier) if tier else None
@@ -132,6 +135,7 @@ def parse(text: str) -> dict:
         item["name"] = item["base"] = names[0]
 
     mods: list[Mod] = []
+    headers = 0
     for blk in blocks[1:]:
         first = blk[0]
         if first == "Requirements:":
@@ -187,7 +191,8 @@ def parse(text: str) -> dict:
         for ln in blk:
             if ln.startswith("{") and ln.endswith("}"):
                 k, n, tr = _ADV_KIND.search(ln), _ADV_NAME.search(ln), _ADV_TIER.search(ln)
-                adv = (k and k.group(1), n and n.group(1), tr and tr.group(1))
+                headers += 1
+                adv = (k and k.group(1), n and n.group(1), tr and tr.group(1), headers)
                 continue
             if _NOT_MODS.match(ln):
                 continue

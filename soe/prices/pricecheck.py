@@ -18,6 +18,7 @@ import time
 import urllib.parse
 
 from soe.i18n import t as _t
+from soe.items.craft import resolve_ranges
 from soe.items.parse import base_type, parse, pob_text, slots_for
 from soe.prices import trade
 from soe.prices.rules import load as load_rules, matches as rule_matches, mod_value
@@ -172,15 +173,18 @@ def trade_filters(item: dict) -> tuple[list[dict], list[str]]:
 
 def annotate_tiers(item: dict, kb) -> None:
     """Fill in each mod's tier, how many tiers there are and this tier's range from the base's mod pool, so plain
-    Ctrl+C is enough. Only when the line fits exactly one mod; a tier the game itself copied is kept."""
+    Ctrl+C is enough. Only when the line is one whole mod in every set of mods that explains the item (a line can be
+    two mods added up, or part of a hybrid); a tier the game itself copied is kept."""
     if kb is None or item["rarity"] not in ("Magic", "Rare") or item.get("unidentified"):
         return
     base = base_type(item, kb)
     if not base or not kb.base(base):
         return
     from soe.items.craft import identify, pool_by_group
+    from soe.items.rolls import sole_groups
 
     groups = pool_by_group(kb, base, 100)  # every tier of the base, so T1 is the best there is
+    sole = sole_groups(item, kb, kb.base(base))
     for m in item["mods"]:
         if m["source"] in ("implicit", "rune", "enchant", "desecrated") or m.get("tier"):
             continue
@@ -188,6 +192,8 @@ def annotate_tiers(item: dict, kb) -> None:
         if len(found) != 1:
             continue
         side, grp, tier = found[0]
+        if sole is not None and sole.get(m["text"]) != (side, grp):
+            continue
         tiers = groups.get((side, grp)) or []
         if not 1 <= tier <= len(tiers) or " / " in tiers[tier - 1]["text"]:
             continue  # out of range, or one line of a hybrid mod
@@ -385,6 +391,16 @@ def check(text: str, session=None, prices=None, use_trade: bool = True, lock=Non
     rules = load_rules()
     for m in item["mods"]:
         m["valuable"] = rule_matches(m["text"], rules)
+    rolls = None
+    try:
+        from soe.items.rolls import analyse
+
+        rolls = analyse(item, kb)
+        for r in (rolls or {}).get("rows", []):
+            # a mod with a rule of the player's that its best tier here can meet
+            r["valuable"] = any(rule_matches(resolve_ranges(p, "max"), rules) for p in r["text"].split(" / "))
+    except Exception as e:  # never in the way of the price
+        print("what can roll failed:", type(e).__name__, e)
     opts = None
     if use_trade and item["rarity"] in GEAR:
         try:
@@ -392,7 +408,7 @@ def check(text: str, session=None, prices=None, use_trade: bool = True, lock=Non
         except trade.TradeError:
             pass  # the list of stats could not be fetched
     res = {"item": item, "price": price, "build": impact, "checked_at": int(time.time()), "raw": text,
-           "options": opts}
+           "options": opts, "rolls": rolls}
     # the same item again moves to the top instead of filling the history
     HISTORY[:] = [h for h in HISTORY if h["raw"] != text]
     HISTORY.insert(0, {"name": item["name"], "base": item["base"], "rarity": item["rarity"],
