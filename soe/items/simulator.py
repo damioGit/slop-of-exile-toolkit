@@ -20,6 +20,8 @@ from __future__ import annotations
 import copy
 import random
 import re
+import statistics
+import time
 import uuid
 from collections import Counter
 
@@ -283,7 +285,8 @@ class Sim:
                             "omens": ["Omen of Sinistral Annulment", "Omen of Dextral Annulment", GREATER_ANNUL] +
                                      (["Omen of Light"] if any(m.get("des") for m in self.mods) else [])})
             if n >= 4 and not any(m.get("frac") for m in self.mods):
-                out.append({"id": "Fracturing Orb", "kind": "fracture"})
+                out.append({"id": "Fracturing Orb", "kind": "fracture",
+                            "outcomes": [{"id": str(i), "label": self._txt(m)} for i, m in enumerate(self.mods)]})
             out += [{"id": e, "kind": "perfect_essence", "mod": t_,
                      "omens": ["Omen of Sinistral Crystallisation", "Omen of Dextral Crystallisation"]}
                     for e, t_ in self._essences(perfect=True)]
@@ -345,7 +348,8 @@ class Sim:
             raise ValueError(t("These omens are not used together here: no source says what they do as a pair.",
                                "Tych omenów nie da się tu połączyć: żadne źródło nie mówi, co robią razem."))
         if outcome is not None:
-            if a["kind"] != "vaal" or outcome not in self._outcomes(omens):
+            possible = self._outcomes(omens) if a["kind"] == "vaal" else [o["id"] for o in a.get("outcomes", [])]
+            if outcome not in possible:
                 raise ValueError(t("That outcome is not possible.", "Ten wynik nie jest możliwy."))
             if self.foresee is not None:
                 raise ValueError(t("The result is already foreseen: it cannot be picked.",
@@ -374,7 +378,7 @@ class Sim:
 
     def act(self, action: str, omens: list[str] | None = None, record: bool = True, outcome: str | None = None) -> dict:
         """Use one currency. Returns {"ok", "note"}; on success the step goes into the history.
-        outcome: the Vaal Orb result to see, instead of a random one."""
+        outcome: the Vaal Orb result or the mod to fracture, instead of a random one."""
         omens = list(omens or [])
         a = self._check(action, omens, outcome)
         before = self._snap()
@@ -462,9 +466,12 @@ class Sim:
             names = ", ".join(self._txt(m) for m in gone)
             return t(f"Removed {names}", f"Usunięto {names}") if gone else t("Nothing to remove", "Nie ma czego usunąć")
         if k == "fracture":
-            m = self.rng.choice(self.mods)
+            m = self.mods[int(outcome)] if outcome is not None else self.rng.choice(self.mods)
             picked, m = m, {**m, "frac": True}
             self.mods = [m if x is picked else x for x in self.mods]
+            if outcome is not None:
+                return t(f"Fractured {self._txt(m)} (picked by you, in game it is random)",
+                         f"Utrwalono {self._txt(m)} (wybrany przez Ciebie, w grze to losowe)")
             return t(f"Fractured {self._txt(m)}", f"Utrwalono {self._txt(m)}")
         if k == "divine":
             self.implicits = [{**i, "vals": roll(i["text"], self.rng)} for i in self.implicits]
@@ -644,6 +651,110 @@ class Sim:
                              "note": t(f"Took {self._txt(chosen)}", f"Wybrano {self._txt(chosen)}")})
         return {"ok": True}
 
+    # ---- changes by hand (no currency, no cost; a step like any other, so undo and replay know them) ----------
+    def _by_hand(self, fn) -> dict:
+        if self.reveal:
+            raise ValueError(t("Pick a revealed mod first.", "Najpierw wybierz odkryty mod."))
+        if self.corrupted:
+            raise ValueError(t("A corrupted item cannot be changed.", "Skorumpowanego itemu nie da się zmienić."))
+        before = self._snap()
+        try:
+            note = fn()
+        except ValueError:
+            self._restore(before)
+            raise
+        self.foresee = None
+        self.history.append({"action": t("Changed by hand", "Zmiana ręczna"), "omens": [], "note": note, "before": before})
+        return {"ok": True}
+
+    def add_mod(self, side: str, group: str, tier: int) -> dict:
+        """Put a chosen mod of the base on the item, inside the item's limits; a normal item becomes magic, and a
+        magic one without room becomes rare."""
+        e = next((x for x in self.pool.entries.get(side, []) if x["grp"] == group and x.get("tier") == tier), None) \
+            if side in SIDES else None
+        if not e:
+            raise ValueError(t("This base cannot have that mod at this item level.",
+                               "Ta baza nie może mieć tego moda przy tym poziomie itemu."))
+
+        def put():
+            if any(e["fams"] & m["fams"] for m in self.mods):
+                raise ValueError(t("The item already has a mod of that family.", "Item ma już mod z tej rodziny."))
+            if self.rarity == "Normal":
+                self.rarity = "Magic"
+            if self.counts()[side] >= self.cap(side):
+                if self.rarity != "Magic" or self.counts()[side] >= self.cap(side, rare=True):
+                    raise ValueError(t("No room on that side.", "Brak miejsca po tej stronie."))
+                self.rarity = "Rare"
+            m = self._rolled(e)
+            self.mods = [*self.mods, m]
+            return t(f"Added {self._txt(m)}", f"Dodano {self._txt(m)}")
+        return self._by_hand(put)
+
+    def remove_mod(self, index: int) -> dict:
+        if isinstance(index, bool) or not isinstance(index, int) or not 0 <= index < len(self.mods):
+            raise ValueError(t("There is no such mod.", "Nie ma takiego moda."))
+
+        def take():
+            m = self.mods[index]
+            self.mods = [x for i, x in enumerate(self.mods) if i != index]
+            return t(f"Removed {self._txt(m)}", f"Usunięto {self._txt(m)}")
+        return self._by_hand(take)
+
+    def clear_cost(self) -> dict:
+        """Count the currency from here on."""
+        def clear():
+            self.spent, self.uncounted = Counter(), set()
+            return t("The cost is counted from here", "Koszt liczony od tego miejsca")
+        return self._by_hand(clear)
+
+    def series(self, action: str, omens: list[str] | None = None, trials: int = 200, cap: int = 1000,
+               seconds: float = 6.0) -> dict:
+        """The same currency again and again until every wanted mod is there: how many it usually takes. A try
+        gives up after `cap`. Nothing changes in this simulation."""
+        omens = list(omens or [])
+        a = self._check(action, omens, None)
+        if not self.want or a["kind"] != "chaos":
+            raise ValueError(t("Pick the mods you want, and a Chaos Orb.", "Wybierz mody, które chcesz, i Chaos Orba."))
+        if self.foresee is not None:
+            raise ValueError(t("Hinekora's Lock already knows the next result.", "Hinekora's Lock zna już następny wynik."))
+        goal, used, gave_up, end = len(self.want.min), [], 0, time.monotonic() + seconds
+        if self.want.hits(self.mods) >= goal:
+            raise ValueError(t("The item already has every wanted mod.", "Item ma już wszystkie wybrane mody."))
+        for i in range(trials):
+            c = self._clone(random.random())
+            for n in range(1, cap + 1):
+                try:
+                    c._apply(a, omens)
+                except ValueError:
+                    n = cap + 1
+                    break
+                if c.want.hits(c.mods) >= goal:
+                    break
+                if n % 50 == 0 and time.monotonic() > end:
+                    n = 0
+                    break
+            else:
+                n = cap + 1
+            if n == 0:  # out of time: an unfinished try says nothing
+                break
+            if n > cap:
+                gave_up += 1
+            used.append(n)
+            if time.monotonic() > end:
+                break
+        if not used:
+            raise ValueError(t("This takes too long to work out: the goal is very rare this way.",
+                               "Liczenie trwa za długo: w ten sposób taki wynik jest bardzo rzadki."))
+        used.sort()
+        mid = statistics.median(used)  # half of the tries need at most this many
+        price = sum(p for p in (C._price(x) for x in [action, *omens]) if p)
+        known = all(C._price(x) for x in [action, *omens])
+        done = [n for n in used if n <= cap]
+        return {"action": action, "omens": omens, "trials": len(used), "cap": cap, "gave_up": gave_up,
+                "median": int(mid) if mid <= cap else None, "best": done[0] if done else None,
+                "worst": done[-1] if done else None, "price_divine": round(price, 5) if known else None,
+                "cost_divine": round(price * mid, 3) if known and mid <= cap else None}
+
     # ---- replay --------------------------------------------------------------------------------------------
     def _at(self, step: int) -> dict:
         if isinstance(step, bool) or not isinstance(step, int) or not 0 <= step <= len(self.history):
@@ -776,7 +887,8 @@ class Sim:
                                             f"{self.quality}% więcej (more) pancerza, uniku, Energy Shield i Runic Ward")
                       }.get(self.quality_item)
         return {"base": self.base["name"], "type": self.base["type"], "ilvl": self.ilvl, "rarity": self.rarity,
-                "mods": [_view_mod(m, self.want, self._scale(m)) for m in mods],
+                "mods": [{**_view_mod(m, self.want, self._scale(m)), "i": next(i for i, x in enumerate(self.mods) if x is m)}
+                         for m in mods],
                 "open": {s: self.cap(s) - self.counts()[s] for s in SIDES},
                 "implicits": [{"text": self._txt(i), "range": i["text"] if i["vals"] else None,
                                "enhanced": bool(i["vals"] and self._scale(i))} for i in self.implicits],

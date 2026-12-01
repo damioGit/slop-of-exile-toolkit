@@ -71,12 +71,16 @@ span.ico img:not([src]), .art img:not([src]) { visibility: hidden; }
 .with-ico.om { display: flex; margin: 3px 0 0 3px; gap: 9px; }
 .acts .btn { display: inline-flex; align-items: center; gap: 7px; padding: 3px 9px 3px 3px; --ico: 32px; }
 .results .bases { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); }
-.results .bases button { display: flex; align-items: center; gap: 10px; padding: 5px 8px; border: 0; background: none; color: inherit;
+.results .bases button[data-base] { display: flex; align-items: center; gap: 10px; padding: 5px 8px; border: 0; background: none; color: inherit;
   font: inherit; text-align: left; cursor: pointer; --ico: 44px; }
 .results .bases button:hover { background: var(--panel-2); }
 .results .bases .muted { display: block; }
 .hist button.step { display: flex; align-items: flex-start; gap: 8px; }
 .hist .icons { display: flex; flex: none; gap: 2px; }
+.fav { background: none; border: 0; color: var(--muted); cursor: pointer; font-size: 16px; padding: 2px 6px; }
+.fav.on { color: var(--gold); }
+.mod .rm { background: none; border: 0; color: var(--muted); cursor: pointer; padding: 0 4px; }
+.mod .rm:hover { color: var(--bad); }
 /* currency */
 .group { margin-bottom: 8px; }
 .group h4 { margin: 0 0 4px; font-size: 12px; color: var(--gold); font-weight: 600; }
@@ -113,6 +117,7 @@ td.n { text-align: right; font-family: var(--mono); font-size: 12px; }
       <label class="muted">ilvl <input type="number" id="ilvl" value="82" min="1" max="100"></label>
     </div>
     <div class="results" id="bases" hidden></div>
+    <details class="notes"><summary data-pl="Jak zacząć">How to start</summary><ol id="howto"></ol></details>
     <details class="imp" id="imp" style="margin-top:10px">
       <summary data-pl="Wczytaj swój item z gry">Load your item from the game</summary>
       <textarea id="itext" spellcheck="false" placeholder="Ctrl+C on the item in game, paste here" data-pl-ph="Ctrl+C na itemie w grze, wklej tutaj"></textarea>
@@ -135,6 +140,8 @@ td.n { text-align: right; font-family: var(--mono); font-size: 12px; }
           <button class="btn small" id="undo" data-pl="Cofnij">Undo</button>
           <button class="btn small" id="reset" data-pl="Nowa baza">New base</button>
           <button class="btn small" id="back" hidden data-pl="Wróć do poprzedniej wersji">Back to the earlier version</button>
+          <button class="btn small" id="clearCost" data-pl="Wyzeruj koszt">Clear the cost</button>
+          <label class="muted"><input type="checkbox" id="edit"> <span data-pl="usuwanie modów ręcznie">remove mods by hand</span></label>
           <span class="muted" id="cost"></span>
         </div>
         <h3 style="margin-top:12px" data-pl="Historia">History</h3>
@@ -158,6 +165,7 @@ td.n { text-align: right; font-family: var(--mono); font-size: 12px; }
         <input type="search" id="wq" placeholder="Search the base's mods…" data-pl-ph="Szukaj modów bazy…" style="width:100%">
         <div class="results" id="wres" hidden></div>
         <div class="wl" id="wl"></div>
+        <div id="series"></div>
         <h3 style="margin-top:10px" data-pl="Co dalej">What next</h3>
         <div id="advice"></div>
       </div>
@@ -194,7 +202,8 @@ const icUrl = n => "/api/icon?name=" + encodeURIComponent(n);
 const icImg = n => `<img alt="" data-ic="${esc(n)}"${icons[n] === "ok" ? ` src="${esc(icUrl(n))}"` : ""}>`;
 const ico = (n, size) => `<span class="ico"${size ? ` style="--ico:${size}px"` : ""}>${n ? icImg(n) : ""}</span>`;
 // steps of the Well of Souls are not items (both languages: a step keeps the language it was made in)
-const NO_ITEM = {"Reveal": "", "Odkryj": "", "Reroll the options": "Omen of Abyssal Echoes", "Losuj opcje ponownie": "Omen of Abyssal Echoes"};
+const NO_ITEM = {"Reveal": "", "Odkryj": "", "Reroll the options": "Omen of Abyssal Echoes", "Losuj opcje ponownie": "Omen of Abyssal Echoes",
+  "Changed by hand": "", "Zmiana ręczna": ""};
 const stepIcons = h => [NO_ITEM[h.action] ?? h.action, ...h.omens].map(x => ico(x)).join("");
 const icOnPage = n => [...document.querySelectorAll("img[data-ic]")].filter(x => x.dataset.ic === n);
 function icNext() {
@@ -226,6 +235,18 @@ new MutationObserver(list => { for (const m of list) for (const x of m.addedNode
   .observe(document.body, {childList: true, subtree: true});
 icWatch(document);
 
+// ---- favourite bases: a convenience of this window
+let favs = [];
+try { favs = JSON.parse(localStorage.getItem("soe-sim-favs") || "[]").filter(x => typeof x === "string"); } catch (e) {}
+const favBtn = n => `<button class="fav ${favs.includes(n) ? "on" : ""}" data-fav="${esc(n)}" aria-label="${T("Favourite", "Ulubiona")}" aria-pressed="${favs.includes(n)}">★</button>`;
+$("howto").innerHTML = [
+  T("Pick a base (★ keeps it on top) or load your own item from the game.", "Wybierz bazę (★ trzyma ją na górze) albo wczytaj swój item z gry."),
+  T("On the right, search for the mods you want and click them: they get a star on the item.", "Po prawej wyszukaj mody, które chcesz, i kliknij je: na itemie dostaną gwiazdkę."),
+  T("“What next” shows how often each currency adds one of them. “Use” applies it.", "„Co dalej” pokazuje, jak często każda waluta doda któryś z nich. „Użyj” jej używa."),
+  T("Want to start from a half-finished item? “Put on” in the search adds a mod by hand, free of charge.", "Chcesz zacząć od częściowo gotowego itemu? „Nałóż” w wyszukiwarce dodaje mod ręcznie, za darmo."),
+  T("Click a step in the history to see the item back then, or to go on from it.", "Kliknij krok w historii, żeby zobaczyć item z tamtej chwili albo craftować dalej od niego."),
+].map(x => `<li>${esc(x)}</li>`).join("");
+
 // ---- bases
 async function loadBases() {
   const r = await api("/api/craft/bases");
@@ -235,10 +256,11 @@ async function loadBases() {
 }
 function showBases() {
   const q = $("q").value.trim().toLowerCase(), ty = $("type").value;
-  const list = bases.filter(b => b.type === ty && (!q || b.name.toLowerCase().includes(q))).slice(0, 60);
+  const own = !q ? favs.map(n => bases.find(b => b.name === n)).filter(Boolean) : [];
+  const list = [...own, ...bases.filter(b => b.type === ty && !own.includes(b) && (!q || b.name.toLowerCase().includes(q)))].slice(0, 60);
   $("bases").hidden = false;
   $("bases").scrollTop = 0;
-  $("bases").innerHTML = list.length ? `<div class="bases">${list.map(b => `<button data-base="${esc(b.name)}">${ico(b.name)}<span>${esc(b.name)}<span class="muted">${T("level", "poziom")} ${b.level}</span></span></button>`).join("")}</div>` :
+  $("bases").innerHTML = list.length ? `<div class="bases">${list.map(b => `<div style="display:flex"><button style="flex:1" data-base="${esc(b.name)}">${ico(b.name)}<span>${esc(b.name)}<span class="muted">${T("level", "poziom")} ${b.level}</span></span></button>${favBtn(b.name)}</div>`).join("")}</div>` :
     `<div class="muted">${T("No base matches.", "Żadna baza nie pasuje.")}</div>`;
 }
 async function start(base) {
@@ -326,10 +348,10 @@ const KIND = {transmute: ["Make it magic", "Zrób magiczny"], alchemy: ["Make it
   vaal: ["Corrupt (final)", "Skorumpuj (ostateczne)"], lock: ["See the next result", "Zobacz następny wynik"]};
 
 const modTag = m => `${m.type === "Prefix" ? "P" : "S"}${m.tier ? " T" + m.tier + (m.tier_unsure ? "?" : "") : ""}${m.desecrated ? " des" : ""}${m.fractured ? " frac" : ""}${m.crafted ? " crafted" : ""}${m.unknown ? " " + T("unknown", "nieznany") : ""}`;
-function itemHtml(it) {
+function itemHtml(it, edit) {
   const pre = it.mods.filter(m => m.type === "Prefix"), suf = it.mods.filter(m => m.type === "Suffix");
   const rng = m => m.range && m.range !== m.text ? `<span class="rng">${esc(m.range)}</span>` : "";
-  const modHtml = m => `<div class="mod ${m.desecrated ? "des" : ""} ${m.fractured ? "frac" : ""} ${m.wanted ? "want" : ""} ${m.enhanced ? "enh" : ""} ${m.unknown ? "unk" : ""}">${esc(m.text)}<span class="tag">${modTag(m)}</span>${rng(m)}</div>`;
+  const modHtml = m => `<div class="mod ${m.desecrated ? "des" : ""} ${m.fractured ? "frac" : ""} ${m.wanted ? "want" : ""} ${m.enhanced ? "enh" : ""} ${m.unknown ? "unk" : ""}">${esc(m.text)}<span class="tag">${modTag(m)}</span>${edit ? `<button class="rm" data-rmmod="${m.i}" aria-label="${T("Remove", "Usuń")}">✕</button>` : ""}${rng(m)}</div>`;
   const open = it.rarity !== "Normal" && !it.corrupted;
   const slots = (n, label) => open ? Array.from({length: Math.max(0, n)}, () => `<div class="mod slot">${label}</div>`).join("") : "";
   const extra = it.enchants.map(m => `<div class="mod ench">${esc(m.text)}${rng(m)}</div>`).join("") +
@@ -399,7 +421,7 @@ function closeReplay() { replayNo++; shownStep = null; $("replay").hidden = true
 function render() {
   if (!V) return;
   closeReplay();
-  $("item").innerHTML = itemHtml(V);
+  $("item").innerHTML = itemHtml(V, $("edit").checked && !V.corrupted && !V.reveal);
   renderSockets();
   renderOmens();
   previewNo++; previewed = null;
@@ -415,7 +437,7 @@ function render() {
   const groups = {};
   for (const a of V.actions) (groups[a.kind] = groups[a.kind] || []).push(a);
   $("acts").innerHTML = Object.entries(groups).map(([k, list]) => `<div class="group"><h4>${esc(T(...(KIND[k] || [k, k])))}</h4>
-    <div class="acts">${k === "vaal" ? `<select id="outcome" ${V.foreseeing ? "disabled" : ""} aria-label="${T("Result", "Wynik")}"><option value="">${T("Random result", "Losowy wynik")}</option>${list[0].outcomes.map(o => `<option value="${esc(o.id)}">${esc(o.label)}</option>`).join("")}</select>` : ""}${list.map(a => `<button class="btn small" data-act="${esc(a.id)}" title="${esc(a.mod || "")}">${ico(a.id)}${esc(a.id.replace("Essence of ", "Ess. "))}</button>`).join("")}</div></div>`).join("") ||
+    <div class="acts">${list[0].outcomes ? `<select data-outcome="${k}" ${V.foreseeing ? "disabled" : ""} aria-label="${T("Result", "Wynik")}"><option value="">${T("Random result", "Losowy wynik")}</option>${list[0].outcomes.map(o => `<option value="${esc(o.id)}">${esc(o.label)}</option>`).join("")}</select>` : ""}${list.map(a => `<button class="btn small" data-act="${esc(a.id)}" title="${esc(a.mod || "")}">${ico(a.id)}${esc(a.id.replace("Essence of ", "Ess. "))}</button>`).join("")}</div></div>`).join("") ||
     `<div class="muted">${V.reveal ? T("Pick a revealed mod first.", "Najpierw wybierz odkryty mod.") : V.corrupted ? T("Corrupted: no more currency. Augments still go into its sockets.", "Skorumpowany: waluty już nie działają. W gniazda nadal można włożyć ulepszenia.") : T("Nothing more can be used on this item.", "Na tym itemie nic więcej nie da się użyć.")}</div>`;
   // history + cost
   $("hist").innerHTML = V.history.map((h, i) => `<div><button class="step" data-go="${i + 1}" title="${T("Show the item after this step", "Pokaż item po tym kroku")}"><span class="icons">${stepIcons(h)}</span><span>${i + 1}. <b>${esc(h.action)}</b>${h.omens.length ? " + " + esc(h.omens.join(", ")) : ""}<br><span class="muted">${esc(h.note)}</span></span></button></div>`).reverse().join("") ||
@@ -428,7 +450,19 @@ function render() {
   renderAdvice();
 }
 
+function renderSeries(r) {
+  const chaos = V.actions.filter(a => a.kind === "chaos");
+  if (!wanted.length || !chaos.length || V.foreseeing || V.have >= wanted.length) { $("series").innerHTML = ""; return; }
+  $("series").innerHTML = `<div class="row" style="margin-top:8px"><span class="muted">${T("How many until all are there?", "Ile trzeba, żeby mieć wszystkie?")}</span>
+    ${chaos.map(a => `<button class="btn small with-ico" data-series="${esc(a.id)}">${ico(a.id)}${esc(a.id)}</button>`).join("")}</div>` +
+    (r ? `<p>${r.median == null ? T(`In more than half of ${r.trials} tries, ${r.cap} were not enough.`, `W ponad połowie z ${r.trials} prób ${r.cap} sztuk to było za mało.`)
+      : T(`Half of ${r.trials} tries needed at most <b>${r.median}</b>`, `W połowie z ${r.trials} prób wystarczyło <b>${r.median}</b>`) + (r.cost_divine != null ? ` (${r.cost_divine} div)` : "") + "."}
+      ${r.best != null ? `${T("Luckiest", "Najmniej")}: ${r.best}, ${T("unluckiest that got there", "najwięcej wśród udanych")}: ${r.worst}.` : ""}
+      ${r.gave_up ? `${T("Gave up", "Poddane")}: ${r.gave_up}/${r.trials}.` : ""} <span class="muted">${esc([r.action, ...r.omens].join(" + "))}</span></p>` : "");
+}
+
 function renderWanted() {
+  renderSeries();
   $("wl").innerHTML = wanted.map((w, i) => `<span class="chip" data-rmw="${i}">${esc(w.label)}</span>`).join("") ||
     `<span class="muted">${T("Pick up to 6 mods to get advice.", "Wybierz do 6 modów, żeby dostać podpowiedź.")}</span>`;
 }
@@ -458,7 +492,7 @@ function searchWanted() {
   for (const f of pool.families) for (const tr of f.tiers)
     if (tr.text.toLowerCase().includes(q) && rows.length < 60) rows.push({f, tr});
   $("wres").hidden = false;
-  $("wres").innerHTML = rows.map(({f, tr}, i) => `<div data-w="${i}">${esc(tr.text)} <span class="muted">${f.type === "Prefix" ? "P" : "S"} T${tr.tier} · lvl ${tr.level}${f.essence_only ? " · " + T("essence only", "tylko esencja") : ""}</span></div>`).join("");
+  $("wres").innerHTML = rows.map(({f, tr}, i) => `<div data-w="${i}">${esc(tr.text)} <span class="muted">${f.type === "Prefix" ? "P" : "S"} T${tr.tier} · lvl ${tr.level}${f.essence_only ? " · " + T("essence only", "tylko esencja") : ""}</span>${f.essence_only ? "" : ` <button class="btn small" data-puton="${i}">${T("Put on", "Nałóż")}</button>`}</div>`).join("");
   $("wres")._rows = rows;
 }
 async function setWanted() {
@@ -467,10 +501,27 @@ async function setWanted() {
 }
 
 document.addEventListener("click", async e => {
-  const el = e.target.closest("[data-base],[data-act],[data-choose],[data-reroll],[data-adv],[data-w],[data-rmw],[data-go],[data-branch],[data-closereplay],[data-opt]");
+  const el = e.target.closest("[data-base],[data-act],[data-choose],[data-reroll],[data-adv],[data-w],[data-rmw],[data-go],[data-branch],[data-closereplay],[data-opt],[data-fav],[data-rmmod],[data-series],[data-puton]");
   if (!el) return;
   const d = el.dataset;
   if (d.base) { parents = []; picked.clear(); return start(d.base); }
+  if (d.fav) {
+    favs = favs.includes(d.fav) ? favs.filter(x => x !== d.fav) : [d.fav, ...favs].slice(0, 30);
+    try { localStorage.setItem("soe-sim-favs", JSON.stringify(favs)); } catch (e) {}
+    return showBases();
+  }
+  if (d.rmmod !== undefined) return step("hand", {remove: Number(d.rmmod)});
+  if (d.puton !== undefined) {
+    const {f, tr} = $("wres")._rows[Number(d.puton)];
+    return step("hand", {add: {type: f.type, group: f.group, tier: tr.tier}});
+  }
+  if (d.series) {
+    const a = V.actions.find(x => x.id === d.series), id = V.id, n = V.history.length;
+    el.disabled = true;
+    try { const r = await api(`/api/sim/${id}/series`, {action: a.id, omens: omensFor(a)}); if (V && V.id === id && V.history.length === n) renderSeries(r); }
+    catch (e) { $("err").textContent = e.message; el.disabled = false; }
+    return;
+  }
   if (d.opt) return importItem({text: $("itext").value, choice: d.opt});
   if (d.go !== undefined) return showStep(Number(d.go));
   if (d.closereplay) return closeReplay();
@@ -481,7 +532,8 @@ document.addEventListener("click", async e => {
   }
   if (d.act) {
     const a = V.actions.find(x => x.id === d.act), body = {action: a.id, omens: omensFor(a)};
-    if (a.kind === "vaal" && $("outcome").value) body.outcome = $("outcome").value;
+    const pick = document.querySelector(`[data-outcome="${a.kind}"]`);
+    if (pick && pick.value) body.outcome = pick.value;
     return step("act", body);
   }
   if (d.choose) return step("choose", {index: Number(d.choose)});
@@ -519,6 +571,8 @@ $("ilast").onclick = () => importItem({last: true});
 $("itext").addEventListener("input", () => { $("iopts").innerHTML = ""; $("ierr").textContent = ""; });
 $("itext").addEventListener("paste", () => setTimeout(() => importItem({text: $("itext").value.trim()}), 50));
 $("undo").onclick = () => step("undo");
+$("clearCost").onclick = () => step("hand", {clear_cost: true});
+$("edit").onchange = () => { if (V) render(); };
 $("reset").onclick = () => { parents = []; picked.clear(); $("main").hidden = true; V = null; $("q").value = ""; showBases(); };
 $("type").onchange = showBases;
 $("q").oninput = showBases;

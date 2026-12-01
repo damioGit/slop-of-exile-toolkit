@@ -336,3 +336,67 @@ def test_family_tags_and_maximum_quality(sim):
     assert sim.max_quality() == 40 and "Adaptive Catalyst" in _ids(sim)
     sim.act("Adaptive Catalyst")
     assert sim.quality == 40 and "+35 to Strength" in [m["text"] for m in sim.item_view()["mods"]][1]
+
+
+def test_changes_by_hand_are_steps(sim):
+    e = sim.pool.entries["Prefix"][0]
+    others = [x for x in sim.pool.entries["Prefix"] if not x["fams"] & e["fams"]]
+    sim.add_mod("Prefix", e["grp"], e["tier"])
+    assert sim.rarity == "Magic" and [m["grp"] for m in sim.mods] == [e["grp"]]
+    with pytest.raises(ValueError):
+        sim.add_mod("Prefix", e["grp"], e["tier"])  # one mod of a family
+    second = others[0]
+    sim.add_mod("Prefix", second["grp"], second["tier"])
+    assert sim.rarity == "Rare" and len(sim.mods) == 2  # no room on a magic item
+    used = e["fams"] | second["fams"]
+    third = next(x for x in others if not x["fams"] & used)
+    sim.add_mod("Prefix", third["grp"], third["tier"])
+    used |= third["fams"]
+    fourth = next(x for x in others if not x["fams"] & used)
+    n = len(sim.history)
+    for bad in (lambda: sim.add_mod("Prefix", fourth["grp"], fourth["tier"]), lambda: sim.add_mod("Middle", "x", 1),
+                lambda: sim.add_mod("Prefix", "nothing", 1), lambda: sim.remove_mod(9), lambda: sim.remove_mod(True)):
+        with pytest.raises(ValueError):
+            bad()
+    assert len(sim.history) == n and len(sim.mods) == 3 and not sim.spent  # free, and a refusal changes nothing
+    shown = {m["i"]: m["group"] for m in sim.item_view()["mods"]}
+    assert shown == {i: m["grp"] for i, m in enumerate(sim.mods)}  # the page removes by this number
+    sim.remove_mod(1)
+    assert [m["grp"] for m in sim.mods] == [e["grp"], third["grp"]]
+    sim.undo()
+    assert len(sim.mods) == 3 and sim.step_view(1)["item"]["rarity"] == "Magic"
+
+
+def test_cost_from_here_and_picked_fracture(sim):
+    sim.act("Orb of Alchemy")
+    sim.clear_cost()
+    assert not sim.spent
+    sim.undo()
+    assert sim.spent == {"Orb of Alchemy": 1}
+    a = next(x for x in sim.actions() if x["kind"] == "fracture")
+    assert [o["id"] for o in a["outcomes"]] == ["0", "1", "2", "3"]
+    with pytest.raises(ValueError):
+        sim.act("Fracturing Orb", outcome="4")
+    with pytest.raises(ValueError):
+        sim.act("Chaos Orb", outcome="0")
+    grp = sim.mods[2]["grp"]
+    sim.act("Fracturing Orb", outcome="2")
+    assert [m["grp"] for m in sim.mods if m.get("frac")] == [grp]
+
+
+def test_series_of_chaos_orbs(sim):
+    sim.act("Orb of Alchemy")
+    with pytest.raises(ValueError):
+        sim.series("Chaos Orb")  # nothing wanted
+    have = {m["grp"] for m in sim.mods}
+    e = next(x for x in sim.pool.entries["Suffix"] if x["grp"] not in have)
+    sim.set_wanted([{"group": e["grp"], "type": "Suffix", "min_level": 0}])
+    before = (list(sim.mods), dict(sim.spent), len(sim.history))
+    r = sim.series("Chaos Orb", trials=40)
+    assert r["trials"] == 40 and 1 <= r["best"] <= r["median"] <= r["worst"] <= r["cap"]
+    assert (list(sim.mods), dict(sim.spent), len(sim.history)) == before
+    r = sim.series("Chaos Orb", trials=20, cap=1)  # nearly always not enough: no made-up number
+    assert r["gave_up"] >= 11 and r["median"] is None and r["cost_divine"] is None
+    for bad in ("Exalted Orb", "Orb of Transmutation"):
+        with pytest.raises(ValueError):
+            sim.series(bad)

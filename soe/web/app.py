@@ -1043,6 +1043,25 @@ def sim_socket(sid: str, payload: dict = Body(...)):
     return _sim(sid, lambda s: s.socket(payload.get("index"), payload.get("name")))
 
 
+@app.post("/api/sim/{sid}/hand")
+def sim_hand(sid: str, payload: dict = Body(...)):
+    """Change the item by hand: {"add": {type, group, tier}}, {"remove": index} or {"clear_cost": true}."""
+    def run(s):
+        if payload.get("clear_cost"):
+            return s.clear_cost()
+        if "remove" in payload:
+            return s.remove_mod(payload["remove"])
+        add = payload.get("add") or {}
+        return s.add_mod(add.get("type"), add.get("group"), add.get("tier"))
+    return _sim(sid, run)
+
+
+@app.post("/api/sim/{sid}/series")
+def sim_series(sid: str, payload: dict = Body(...)):
+    """How many of one Chaos Orb it usually takes to get every wanted mod."""
+    return _sim_read(sid, lambda s: s.series(str(payload.get("action") or ""), payload.get("omens") or []))
+
+
 def _sim_read(sid: str, fn):
     """Something about a simulation that changes nothing in it."""
     from soe.items import simulator
