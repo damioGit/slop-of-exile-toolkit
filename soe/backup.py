@@ -21,14 +21,14 @@ LOCAL = {"campaign": ("client_log",), "lootfilter": ("folder",)}  # keys that st
 
 
 def files() -> dict[str, Path]:
-    from soe import links, notes, stash
+    from soe import atlasplan, links, notes, stash
     from soe.desktop import config
     from soe.game import service
     from soe.lootfilter import service as lootfilter
     from soe.prices import ninja, rules
     from soe.regex import slots
 
-    return {"desktop": config.SETTINGS, "regex": slots.FILE, "notes": notes.FILE, "links": links.file(), "stash": stash.file(),
+    return {"desktop": config.SETTINGS, "regex": slots.FILE, "notes": notes.FILE, "links": links.file(), "stash": stash.file(), "atlas": atlasplan.file(),
             "price_rules": rules._file(), "prices": ninja._settings_file(), "lootfilter": lootfilter.SETTINGS, "campaign": service.tracker().file}
 
 

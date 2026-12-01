@@ -189,6 +189,10 @@ class PoB:
         """Socket groups with gems and the active skills they grant (1-based indexes, like PoB)."""
         return _lua_to_py(self._call(self.api.list_groups)) or []
 
+    def gem_by_game_id(self, game_id: str) -> dict | None:
+        """The gem with the game's own id (.build files): name, game_id, variant, skill_id, support."""
+        return _lua_to_py(self._call(self.api.gem_by_game_id, game_id))
+
     def set_gem(self, group: int, gem: int, **fields) -> bool:
         """Change name/level/quality/enabled of a gem; gem index past the end adds a new gem."""
         return bool(self._call(self.api.set_gem, group, gem, json.dumps(fields)))

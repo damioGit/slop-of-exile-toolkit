@@ -1,0 +1,367 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Atlas trees</title>
+<style>
+* { box-sizing: border-box; }
+body { margin: 0; }
+.wrap { max-width: 1400px; margin: 0 auto; padding: 16px; }
+.sub { color: var(--muted); margin: 0 0 12px; max-width: 80ch; }
+.row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
+.row input[type=search], .row input[type=text] { min-width: 150px; flex: 1; }
+.btn:disabled { opacity: .4; cursor: default; }
+.tabs button b { color: var(--gold-2); font-variant-numeric: tabular-nums; }
+.grid { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 12px; }
+@media (max-width: 900px) { .grid { grid-template-columns: minmax(0, 1fr); } }
+#box { position: relative; height: calc(100vh - 300px); min-height: 420px; border: 1px solid var(--line-2); background: #0a0f0e; overflow: hidden; }
+canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; display: block; }
+#tip { position: absolute; max-width: 300px; padding: 8px 10px; background: #141c1a; border: 1px solid #48564f; color: #e9e4d6;
+  pointer-events: none; font-size: 13px; z-index: 3; }
+#tip b { display: block; color: #e7cf95; font: 400 16px/1.2 var(--display); margin-bottom: 4px; }
+#tip .m { color: #a9b3ab; margin-top: 4px; }
+.side { max-height: calc(100vh - 300px); min-height: 420px; overflow-y: auto; }
+.side ul { margin: 4px 0 12px; padding: 0; list-style: none; }
+.side li { padding: 3px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+.side li span { color: var(--gold-2); margin-left: 4px; }
+.muted { color: var(--muted); font-size: 12px; }
+.msg { min-height: 1.4em; margin: 0 0 6px; } .err { color: var(--bad); }
+</style>
+<link rel="stylesheet" href="/static/soe.css?v=2">
+<script>try { const t = localStorage.getItem("soe-theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
+</head>
+<body>
+<div class="wrap">
+  <h1 class="has-icon" style="--icon:url('/api/icon?name=Simulacrum')" data-pl="Drzewka Atlasu">Atlas trees</h1>
+  <p class="sub" data-pl="Kliknij węzeł, żeby wziąć najkrótszą drogę do niego; kliknij wzięty, żeby go oddać razem z tym, co od niego zależy. Dane z plików gry (RePoE). Liczby dostępnych punktów w nich nie ma, więc planer jej nie pilnuje.">Click a node to take the shortest way to it; click a taken one to give it back with everything that depends on it. Data from the game's files (RePoE). They do not say how many points you have, so the planner does not limit them.</p>
+  <div class="tabs" id="tabs"></div>
+  <div class="row">
+    <select id="plans" aria-label="Plan"></select>
+    <input type="text" id="name" maxlength="60" placeholder="Plan name" data-pl-ph="Nazwa planu" aria-label="Plan name">
+    <button class="btn primary" id="save" data-pl="Zapisz">Save</button>
+    <button class="btn" id="copyplan" data-pl="Zapisz jako nowy">Save as new</button>
+    <button class="btn" id="del" data-pl="Usuń plan">Delete plan</button>
+    <button class="btn" id="share" data-pl="Kopiuj kod">Copy code</button>
+    <button class="btn" id="paste" data-pl="Wczytaj kod…">Open a code…</button>
+  </div>
+  <div class="row" id="codeRow" hidden>
+    <input type="text" id="code" spellcheck="false" placeholder="SOEATLAS1-…" aria-label="Code"><button class="btn primary" id="codeGo" data-pl="Wczytaj">Open</button>
+  </div>
+  <div class="msg" id="msg" role="status"></div>
+  <div class="grid">
+    <div>
+      <div class="row">
+        <input type="search" id="q" placeholder="Search names and effects…" data-pl-ph="Szukaj w nazwach i efektach…" aria-label="Search"><span class="muted" id="found"></span>
+        <button class="btn" id="undo" data-pl="Cofnij">Undo</button>
+        <button class="btn" id="redo" data-pl="Ponów">Redo</button>
+        <button class="btn" id="clear" data-pl="Wyczyść drzewko">Clear this tree</button>
+        <button class="btn" id="fit" data-pl="Całe drzewko">Whole tree</button>
+      </div>
+      <div id="box"><canvas id="c"></canvas><div id="tip" hidden></div></div>
+    </div>
+    <div class="card side" id="side"></div>
+  </div>
+</div>
+<script>
+let LANG = "en";
+try { LANG = localStorage.getItem("soe-lang") || ((navigator.language || "").toLowerCase().startsWith("pl") ? "pl" : "en"); } catch (e) {}
+function T(en, pl) { return LANG === "pl" ? pl : en; }
+if (LANG === "pl") {
+  document.querySelectorAll("[data-pl]").forEach(el => { el.textContent = el.dataset.pl; });
+  document.querySelectorAll("[data-pl-ph]").forEach(el => { el.placeholder = el.dataset.plPh; });
+}
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+async function api(path, body) {
+  const r = await fetch(path, body === undefined ? {headers: {"X-SOE-Lang": LANG}} :
+    {method: "POST", headers: {"Content-Type": "application/json", "X-SOE-Lang": LANG}, body: JSON.stringify(body)});
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.error || r.status);
+  return j;
+}
+const say = (text, bad) => { $("msg").innerHTML = bad ? `<span class="err">${esc(text)}</span>` : esc(text); };
+
+// ---- state: picks = tree id -> Set of nodes
+let trees = [], tree = null, plans = [], planId = "", picks = {}, dirty = false;
+const past = [], future = [];
+const taken = id => picks[id] || (picks[id] = new Set());
+const snapshot = () => Object.fromEntries(Object.entries(picks).map(([k, v]) => [k, [...v]]).filter(([, v]) => v.length));
+const restore = s => { picks = Object.fromEntries(Object.entries(s).map(([k, v]) => [k, new Set(v)])); };
+function change(fn) {
+  const before = snapshot();
+  fn();
+  past.push(before); if (past.length > 200) past.shift();
+  future.length = 0; dirty = true; hover = null;
+  refresh();
+}
+function step(from, to) {
+  if (!from.length) return;
+  to.push(snapshot()); restore(from.pop()); dirty = true;
+  refresh();
+}
+
+function prepare(x) {
+  x.by = new Map(x.nodes.map(n => [n.h, n]));
+  x.near = new Map(x.nodes.map(n => [n.h, []]));
+  for (const [a, b] of x.edges) { x.near.get(a).push(b); x.near.get(b).push(a); }
+}
+// the shortest way from what is taken (or the start) to a node
+function pathTo(x, target) {
+  const have = taken(x.id), from = new Map(), queue = [x.root, ...have];
+  queue.forEach(h => from.set(h, null));
+  for (let i = 0; i < queue.length; i++) {
+    const h = queue[i];
+    if (h === target) { const path = []; for (let p = h; p != null && p !== x.root && !have.has(p); p = from.get(p)) path.push(p); return path; }
+    for (const n of x.near.get(h)) if (!from.has(n)) { from.set(n, h); queue.push(n); }
+  }
+  return [];
+}
+// what stays taken when a node is given back
+function without(x, gone) {
+  const have = taken(x.id), seen = new Set(), todo = [x.root];
+  while (todo.length) for (const n of x.near.get(todo.pop())) if (n !== gone && have.has(n) && !seen.has(n)) { seen.add(n); todo.push(n); }
+  return seen;
+}
+
+// ---- drawing
+const cv = $("c"), ctx = cv.getContext("2d");
+const C = {line: "#27312d", on: "#d9b25f", path: "#7fa9de", gone: "#c8423b", node: "#48564f", found: "#4fd1a5", root: "#e7cf95"};
+const SIZE = {small: 24, notable: 40, keystone: 56};
+let view = {x: 0, y: 0, k: 1}, hover = null, hits = new Set(), asked = false;
+function draw() { if (!asked) { asked = true; requestAnimationFrame(paint); } }
+function fit() {
+  if (!tree) return;
+  const xs = tree.nodes.map(n => n.x), ys = tree.nodes.map(n => n.y), pad = 120;
+  const [l, r, t, b] = [Math.min(...xs) - pad, Math.max(...xs) + pad, Math.min(...ys) - pad, Math.max(...ys) + pad];
+  view.k = Math.min(cv.clientWidth / (r - l), cv.clientHeight / (b - t)) || 1;
+  view.x = (l + r) / 2; view.y = (t + b) / 2;
+  draw();
+}
+function paint() {
+  asked = false;
+  const dpr = devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight;
+  if (!tree || !w || !h) return;
+  if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  const k = view.k * dpr;
+  ctx.setTransform(k, 0, 0, k, cv.width / 2 - view.x * k, cv.height / 2 - view.y * k);
+  const have = taken(tree.id), on = n => n === tree.root || have.has(n);
+  const path = new Set(), gone = new Set();
+  if (hover && hover !== tree.root) {
+    if (have.has(hover)) { const stay = without(tree, hover); have.forEach(n => { if (!stay.has(n)) gone.add(n); }); }
+    else pathTo(tree, hover).forEach(n => path.add(n));
+  }
+  ctx.lineCap = "round";
+  for (const [a, b, cx, cy] of tree.edges) {
+    const p = tree.by.get(a), q = tree.by.get(b);
+    const lost = gone.has(a) || gone.has(b);
+    const both = on(a) && on(b), way = (path.has(a) || on(a)) && (path.has(b) || on(b)) && !both;
+    ctx.strokeStyle = both ? (lost ? C.gone : C.on) : way ? C.path : C.line;
+    ctx.lineWidth = Math.max(both || way ? 10 : 7, 1 / view.k);
+    ctx.beginPath();
+    if (cx !== undefined) {
+      const r = Math.hypot(p.x - cx, p.y - cy), s = Math.atan2(p.y - cy, p.x - cx), e = Math.atan2(q.y - cy, q.x - cx);
+      const turn = (e - s + 4 * Math.PI) % (2 * Math.PI);
+      ctx.arc(cx, cy, r, s, e, turn > Math.PI);
+    } else { ctx.moveTo(p.x, p.y); ctx.lineTo(q.x, q.y); }
+    ctx.stroke();
+  }
+  for (const n of tree.nodes) {
+    const r = SIZE[n.kind];
+    ctx.beginPath();
+    if (n.kind === "keystone") { ctx.moveTo(n.x, n.y - r); ctx.lineTo(n.x + r, n.y); ctx.lineTo(n.x, n.y + r); ctx.lineTo(n.x - r, n.y); ctx.closePath(); }
+    else ctx.arc(n.x, n.y, r, 0, 2 * Math.PI);
+    ctx.fillStyle = n.h === tree.root ? C.root : gone.has(n.h) ? C.gone : on(n.h) ? C.on : path.has(n.h) ? C.path : "#141c1a";
+    ctx.fill();
+    ctx.strokeStyle = n.h === hover ? "#ffffff" : n.kind === "small" ? C.node : "#8a7a4d";
+    ctx.lineWidth = Math.max(6, 1.2 / view.k);
+    ctx.stroke();
+    if (hits.has(n.h)) {
+      ctx.beginPath(); ctx.arc(n.x, n.y, r + 22, 0, 2 * Math.PI);
+      ctx.strokeStyle = C.found; ctx.lineWidth = Math.max(12, 2.5 / view.k); ctx.stroke();
+    }
+  }
+}
+
+// ---- mouse and touch
+const spot = e => { const b = cv.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
+const toWorld = ([x, y]) => [(x - cv.clientWidth / 2) / view.k + view.x, (y - cv.clientHeight / 2) / view.k + view.y];
+function nodeAt(p) {
+  const [x, y] = toWorld(p);
+  let best = null, near = Infinity;
+  for (const n of tree.nodes) {
+    const d = Math.hypot(n.x - x, n.y - y), r = Math.max(SIZE[n.kind] * 1.25, 11 / view.k);
+    if (d < r && d < near) { best = n; near = d; }
+  }
+  return best;
+}
+function zoomAt(p, f) {
+  const [x, y] = toWorld(p);
+  view.k = Math.max(.02, Math.min(1.5, view.k * f));
+  view.x = x - (p[0] - cv.clientWidth / 2) / view.k;
+  view.y = y - (p[1] - cv.clientHeight / 2) / view.k;
+  draw();
+}
+const fingers = new Map();
+let moved = 0;
+function tip(n, p) {
+  const el = $("tip");
+  el.hidden = !n;
+  if (!n) return;
+  const have = taken(tree.id), cost = n.h === tree.root || have.has(n.h) ? 0 : pathTo(tree, n.h).length;
+  el.innerHTML = `<b>${esc(n.name || T("Start", "Start"))}</b>${n.stats.map(esc).join("<br>")}
+    ${n.unknown ? `<div class="m">${T("The data has no description for part of this node.", "Dane nie mają opisu części tego węzła.")}</div>` : ""}
+    ${cost ? `<div class="m">${T("Points to reach it", "Punktów do wzięcia")}: ${cost}</div>` : ""}`;
+  el.style.left = Math.max(4, Math.min(p[0] + 16, cv.clientWidth - el.offsetWidth - 4)) + "px";
+  el.style.top = Math.max(4, Math.min(p[1] + 16, cv.clientHeight - el.offsetHeight - 4)) + "px";
+}
+cv.addEventListener("pointerdown", e => { cv.setPointerCapture(e.pointerId); fingers.set(e.pointerId, spot(e)); if (fingers.size === 1) moved = 0; });
+cv.addEventListener("pointermove", e => {
+  const p = spot(e), old = fingers.get(e.pointerId);
+  if (old) {
+    if (fingers.size === 2) {
+      const other = [...fingers].find(([id]) => id !== e.pointerId)[1];
+      const a = Math.hypot(old[0] - other[0], old[1] - other[1]), b = Math.hypot(p[0] - other[0], p[1] - other[1]);
+      if (a > 0) zoomAt([(p[0] + other[0]) / 2, (p[1] + other[1]) / 2], b / a);
+      moved = 99;
+    } else {
+      view.x -= (p[0] - old[0]) / view.k; view.y -= (p[1] - old[1]) / view.k;
+      moved += Math.hypot(p[0] - old[0], p[1] - old[1]);
+      draw();
+    }
+    fingers.set(e.pointerId, p);
+    if (moved > 5) tip(null);
+    return;
+  }
+  const n = nodeAt(p), h = n ? n.h : null;
+  if (h !== hover) { hover = h; draw(); }
+  cv.style.cursor = n ? "pointer" : "grab";
+  tip(n, p);
+});
+cv.addEventListener("pointerup", e => {
+  const p = spot(e), click = fingers.size === 1 && moved <= 5;
+  fingers.delete(e.pointerId);
+  if (!click) return;
+  const n = nodeAt(p);
+  if (!n || n.h === tree.root) return;
+  change(() => { const have = taken(tree.id); if (have.has(n.h)) picks[tree.id] = without(tree, n.h); else pathTo(tree, n.h).forEach(h => have.add(h)); });
+  tip(n, p);
+});
+cv.addEventListener("pointercancel", e => fingers.delete(e.pointerId));
+cv.addEventListener("pointerleave", () => { hover = null; tip(null); draw(); });
+cv.addEventListener("wheel", e => { e.preventDefault(); tip(null); zoomAt(spot(e), Math.exp(-e.deltaY * .0015)); }, {passive: false});
+new ResizeObserver(draw).observe(cv);
+
+// ---- page
+function search() {
+  const q = $("q").value.trim().toLowerCase();
+  hits = new Set(!q || !tree ? [] : tree.nodes.filter(n => (n.name + "\n" + n.stats.join("\n")).toLowerCase().includes(q)).map(n => n.h));
+  $("found").textContent = q ? `${T("found", "znaleziono")}: ${hits.size}` : "";
+  draw();
+}
+function summary() {
+  const count = {};
+  const list = tree.nodes.filter(n => taken(tree.id).has(n.h));
+  // equal lines add up when they have one number; others are counted
+  for (const n of list.filter(n => n.kind !== "keystone")) {
+    const key = n.stats.join("\n");
+    if (!key) continue;
+    const nums = key.match(/\d+(?:\.\d+)?/g) || [];
+    const id = nums.length === 1 && n.stats.length === 1 ? key.replace(nums[0], "#") : key;
+    const c = count[id] || (count[id] = {n: 0, sum: 0, add: id !== key, text: key});
+    c.n++; c.sum += c.add ? Number(nums[0]) : 0;
+  }
+  const rows = Object.entries(count).sort((a, b) => b[1].n - a[1].n).map(([id, c]) =>
+    `<li>${esc(c.add ? id.replace("#", String(Math.round(c.sum * 100) / 100)) : c.text).replace(/\n/g, "<br>")}${!c.add && c.n > 1 ? `<span>×${c.n}</span>` : ""}</li>`).join("");
+  const keys = list.filter(n => n.kind === "keystone").map(n => `<li><b>${esc(n.name)}</b><br>${n.stats.map(esc).join("<br>")}</li>`).join("");
+  $("side").innerHTML = `<h3>${esc(tree.name)}: ${list.length} ${T("points", "pkt")}</h3>
+    ${keys ? `<h4>Keystones</h4><ul>${keys}</ul>` : ""}${rows ? `<h4>${T("Effects", "Efekty")}</h4><ul>${rows}</ul>
+    <p class="muted">${T("Equal lines with one number are added up.", "Takie same linie z jedną liczbą są zsumowane.")}</p>` : ""}
+    ${list.length ? "" : `<p class="muted">${T("Nothing taken yet.", "Jeszcze nic nie wzięto.")}</p>`}`;
+}
+function refresh() {
+  $("tabs").innerHTML = trees.map(x => `<button data-tree="${esc(x.id)}" class="${x === tree ? "on" : ""}">${esc(x.name)}${taken(x.id).size ? ` <b>${taken(x.id).size}</b>` : ""}</button>`).join("");
+  $("undo").disabled = !past.length; $("redo").disabled = !future.length;
+  $("clear").disabled = !taken(tree.id).size;
+  $("del").disabled = !planId;
+  summary(); draw();
+}
+function listPlans() {
+  $("plans").innerHTML = `<option value="">${T("New plan", "Nowy plan")}</option>` + plans.map(p => `<option value="${esc(p.id)}" ${p.id === planId ? "selected" : ""}>${esc(p.name)}</option>`).join("");
+}
+const lostText = n => n ? T(`${n} nodes were left out: they are not in the current tree or no longer connect.`, `Pominięto węzły (${n}): nie ma ich w obecnym drzewku albo już się nie łączą.`) : "";
+function openPlan(id) {
+  if (dirty && !confirm(T("Leave without saving the changes?", "Wyjść bez zapisania zmian?"))) { $("plans").value = planId; return; }
+  const p = plans.find(x => x.id === id);
+  planId = p ? p.id : "";
+  restore(p ? p.picks : {});
+  $("name").value = p ? p.name : "";
+  past.length = future.length = 0; dirty = false;
+  say(p ? lostText(p.dropped) : "");
+  listPlans(); refresh();
+}
+async function savePlan(asNew) {
+  try {
+    const known = new Set(plans.map(p => p.id));
+    plans = (await api("/api/atlas/save", {id: asNew ? null : planId || null, name: $("name").value, picks: snapshot()})).plans;
+    const made = plans.find(p => !known.has(p.id));
+    if (made) planId = made.id;
+    const now = plans.find(p => p.id === planId);
+    if (now) $("name").value = now.name;
+    dirty = false; listPlans(); refresh(); say(T("Saved.", "Zapisano."));
+  } catch (e) { say(e.message, true); }
+}
+$("save").onclick = () => savePlan(false);
+$("copyplan").onclick = () => savePlan(true);
+$("del").onclick = async () => {
+  if (!planId || !confirm(T("Delete this plan?", "Usunąć ten plan?"))) return;
+  try { plans = (await api("/api/atlas/delete", {id: planId})).plans; dirty = false; openPlan(""); } catch (e) { say(e.message, true); }
+};
+$("share").onclick = async () => {
+  try {
+    const {code} = await api("/api/atlas/encode", {picks: snapshot()});
+    try { await navigator.clipboard.writeText(code); say(T("Code copied. Others can open it in the toolkit.", "Kod skopiowany. Inni mogą go wczytać w toolkicie.")); }
+    catch (e) { $("codeRow").hidden = false; $("code").value = code; $("code").select(); }
+  } catch (e) { say(e.message, true); }
+};
+$("paste").onclick = () => { $("codeRow").hidden = !$("codeRow").hidden; $("code").value = ""; if (!$("codeRow").hidden) $("code").focus(); };
+$("codeGo").onclick = async () => {
+  try {
+    const r = await api("/api/atlas/decode", {code: $("code").value});
+    change(() => restore(r.picks));
+    $("codeRow").hidden = true;
+    say([T("Opened. Undo brings back what you had.", "Wczytano. Cofnij przywróci to, co było."), lostText(r.dropped)].filter(Boolean).join(" "));
+  } catch (e) { say(e.message, true); }
+};
+$("plans").onchange = () => openPlan($("plans").value);
+$("undo").onclick = () => step(past, future);
+$("redo").onclick = () => step(future, past);
+$("clear").onclick = () => change(() => { picks[tree.id] = new Set(); });
+$("fit").onclick = fit;
+$("q").oninput = search;
+$("name").oninput = () => { dirty = true; };
+$("tabs").onclick = e => {
+  const b = e.target.closest("[data-tree]");
+  if (!b) return;
+  tree = trees.find(x => x.id === b.dataset.tree); hover = null;
+  search(); refresh(); fit();
+};
+document.addEventListener("keydown", e => {
+  const k = e.key.toLowerCase();
+  if (!e.ctrlKey || e.altKey || !["z", "y"].includes(k) || e.target.matches?.("input")) return;
+  e.preventDefault();
+  k === "y" || e.shiftKey ? step(future, past) : step(past, future);
+});
+window.addEventListener("beforeunload", e => { if (dirty) e.preventDefault(); });
+
+api("/api/atlas").then(r => {
+  trees = r.trees; plans = r.plans;
+  trees.forEach(prepare);
+  tree = trees[0];
+  listPlans(); refresh(); fit();
+}).catch(e => { say(e.message, true); document.querySelector(".grid").hidden = true; });
+</script>
+</body>
+</html>

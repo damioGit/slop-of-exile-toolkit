@@ -95,7 +95,16 @@ def src_craft_rules(ctx) -> dict:
     return {"checked": rep.get("checked_items"), "changes": len(rep.get("changes") or [])}
 
 
-SOURCES = {"pob": src_pob, "poe2db": src_poe2db, "regex": src_regex, "trade": src_trade, "ninja": src_ninja,
+def src_trees(ctx) -> dict:
+    from soe.kb import gametrees as G
+    try:
+        return {"passives": len(G.passive_ids()), "ascendancies": sorted(G.ascendancies()),
+                "trees": {x["id"]: _h(sorted((n["h"], n["name"], n["stats"]) for n in x["nodes"])) for x in G.atlas_trees()}}
+    except G.NoData as e:
+        return {"missing": str(e)}  # fetched when first used
+
+
+SOURCES = {"trees": src_trees, "pob": src_pob, "poe2db": src_poe2db, "regex": src_regex, "trade": src_trade, "ninja": src_ninja,
            "campaign": src_campaign, "instill": src_instill, "craft_rules": src_craft_rules}
 
 
@@ -228,7 +237,31 @@ def chk_ninja(ctx) -> list[dict]:
     return out
 
 
-CHECKS = [chk_instill, chk_regex, chk_item_classes, chk_stat_lines, chk_campaign, chk_crafting, chk_ninja]
+def chk_trees(ctx) -> list[dict]:
+    from soe.kb import gametrees as G
+    out = []
+    try:
+        ids = G.passive_ids()
+        rows = [int(r["id"]) for r in ctx["kb"]._rows("SELECT id FROM nodes") if str(r["id"]).isdigit()]
+        lost = sum(r not in ids for r in rows)
+        if lost > len(rows) * 0.02:
+            out.append(_p("error", "trees", f"{lost} of {len(rows)} PoB passives have no id in GGG's tree export",
+                          "the two are from different patches: .build files lose these passives until both are updated"))
+        known = {v[0] for v in G.ATLAS_TREES.values()}
+        trees = G.atlas_trees()
+        new = [x["id"] for x in trees if x["id"] not in known]
+        if new:
+            out.append(_p("warn", "trees", f"atlas trees without a name: {', '.join(new)}", "add them to gametrees.ATLAS_TREES"))
+        gone = sorted(known - {x["id"] for x in trees})
+        if gone:
+            out.append(_p("warn", "trees", f"atlas trees not in the data: {', '.join(gone)}",
+                          "RePoE's atlas or Genesis file changed or is missing: check gametrees.SOURCES"))
+    except G.NoData as e:
+        out.append(_p("warn", "trees", f"no saved tree data ({e})", "open the Atlas tab once, or run soe launch --refresh"))
+    return out
+
+
+CHECKS = [chk_trees, chk_instill, chk_regex, chk_item_classes, chk_stat_lines, chk_campaign, chk_crafting, chk_ninja]
 
 
 # ---- run ---------------------------------------------------------------------------------------------------
@@ -265,6 +298,13 @@ def refresh(log=print) -> list[str]:
         if g.exists():
             g.unlink()
     data._mem.clear()
+    from soe.kb import gametrees
+    for name in gametrees.SOURCES:
+        try:
+            gametrees.raw(name, force=True)
+            done.append(f"trees: {name}")
+        except gametrees.NoData:
+            done.append(f"trees: {name} could not be fetched")
     from soe.prices import default_prices
     p = default_prices()
     p._league_at = 0  # find the new league now, not tomorrow

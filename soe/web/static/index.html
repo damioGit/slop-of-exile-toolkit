@@ -298,6 +298,7 @@ button.basebtn small { display: block; color: var(--muted); font-size: 12px; }
     <button data-tab="filter" data-pl="Filtr">Filter</button>
     <button data-tab="campaign" data-pl="Kampania">Campaign</button>
     <button data-tab="notes" data-pl="Notatki">Notes</button>
+    <button data-tab="atlas" data-pl="Atlas">Atlas</button>
     <button data-tab="stash" data-pl="Skrytka">Stash</button>
     <button data-tab="links" data-pl="Linki">Links</button>
     <button data-tab="guides" data-pl="Poradniki">Guides</button>
@@ -331,7 +332,17 @@ button.basebtn small { display: block; color: var(--muted); font-size: 12px; }
     <textarea id="code" style="margin-top:10px" placeholder="Paste a Path of Building code (Import/Export → Generate → Copy) or XML" data-pl-ph="Wklej kod z Path of Building (Import/Export → Generate → Copy) albo XML"></textarea>
     <div class="row" style="margin-top:8px">
       <button id="btnLoad" data-pl="Wczytaj">Load</button>
+      <button class="ghost" id="btnBuildOpen" data-pl="Otwórz plik .build…">Open a .build file…</button>
+      <input type="file" id="buildPick" accept=".build,application/json" hidden>
     </div>
+    <div class="row" id="newBuild" style="margin-top:8px" hidden>
+      <span class="small muted" data-pl="Albo zacznij od zera:">Or start from nothing:</span>
+      <select id="newClass" style="width:auto" aria-label="Class"></select>
+      <select id="newAsc" style="width:auto" aria-label="Ascendancy"></select>
+      <label class="small muted"><span data-pl="poziom">level</span> <input id="newLevel" type="number" min="1" max="100" value="1" style="width:70px"></label>
+      <button class="ghost" id="btnNew" data-pl="Nowy build">New build</button>
+    </div>
+    <div id="buildNotes" class="small"></div>
     <p class="muted small" data-pl="Postać z poe.ninja: otwórz ją na poe.ninja w przeglądarce, użyj eksportu do Path of Building i wklej kod wyżej. Aplikacje nie mogą pobierać postaci z poe.ninja (ich zasady API).">A character from poe.ninja: open it on poe.ninja in your browser, use its Path of Building export and paste the code above. Apps may not fetch characters from poe.ninja (their API rules).</p>
   </details>
 
@@ -342,6 +353,7 @@ button.basebtn small { display: block; color: var(--muted); font-size: 12px; }
       <label class="small muted" id="mainSkillWrap" style="display:none"><span data-pl="Główny skill:">Main skill:</span> <select id="mainSkill" style="width:auto;padding:.3em .5em"></select></label>
       <button class="ghost" id="btnSync" style="display:none" data-pl="⟳ Synchronizuj">⟳ Sync</button>
       <button class="ghost" id="btnExport" title="Copy the build code for PoB" data-pl-title="Skopiuj kod buildu do PoB" data-pl="Kod PoB">PoB code</button>
+      <button class="ghost" id="btnBuildSave" title="Save it for the game's Build Planner: passives, gems, notes on items" data-pl-title="Zapisz dla Build Plannera w grze: pasywki, gemy, notatki o itemach" data-pl="Do gry (.build)">To the game (.build)</button>
       <button class="ghost" id="btnReset" title="Undo applied changes" data-pl-title="Cofnij zastosowane zmiany">Reset</button>
     </div>
     <div id="goalsBox" style="margin-top:12px">
@@ -403,7 +415,7 @@ async function api(path, opts = {}) {
   const r = await fetch(path, opts.body ? {method: "POST", headers: {...headers, "Content-Type": "application/json"}, body: JSON.stringify(opts.body)} : {headers});
   const j = await r.json();
   const bid = r.headers.get("X-SOE-Build");
-  if (bid && ["/api/load", "/api/import", "/api/resync", "/api/status"].includes(path)) state.buildId = bid;
+  if (bid && ["/api/load", "/api/import", "/api/resync", "/api/status", "/api/new_build", "/api/buildfile/load"].includes(path)) state.buildId = bid;
   else if (bid && state.buildId && bid !== state.buildId) {
     // the server has another build than this page shows (loaded in another window or by Claude in the terminal)
     state.buildId = bid; state.cache = {};
@@ -1312,6 +1324,10 @@ views.economy = async el => {
   el.innerHTML = `<iframe src="/overlay/economy" title="Economy" style="width:100%;height:calc(100vh - 232px);min-height:620px;border:0;border-radius:6px;background:var(--bg)"></iframe>`;
 };
 
+views.atlas = async el => {
+  el.innerHTML = `<iframe src="/overlay/atlas" title="Atlas" allow="clipboard-write" style="width:100%;height:calc(100vh - 232px);min-height:700px;border:0;border-radius:6px;background:var(--bg)"></iframe>`;
+};
+
 views.stash = async el => {
   el.innerHTML = `<iframe src="/overlay/stash" title="Stash" style="width:100%;height:calc(100vh - 232px);min-height:620px;border:0;border-radius:6px;background:var(--bg)"></iframe>`;
 };
@@ -1352,7 +1368,7 @@ views.hotkeys = async el => {
 const GROUPS = [
   ["build", ["Build", "Build"], ["assistant", "checkup", "overview", "skills", "tree", "plan", "combo", "instill"]],
   ["items", ["Items and crafting", "Itemy i crafting"], ["gear", "upgrade", "craft", "sim", "well", "search"]],
-  ["game", ["In game", "W grze"], ["campaign", "regex", "filter", "economy", "stash"]],
+  ["game", ["In game", "W grze"], ["campaign", "regex", "filter", "economy", "stash", "atlas"]],
   ["toolkit", ["Toolkit", "Toolkit"], ["notes", "links", "guides", "hotkeys"]],
 ];
 // every tab and group has a game item as its icon (poe2db art, cached on this computer): /api/ui_icons
@@ -1372,7 +1388,7 @@ function syncGroups() {
   document.querySelectorAll("#tabs button").forEach(b => { b.hidden = !g[2].includes(b.dataset.tab); });
 }
 // pages that work without a build; pages that read the goal sliders (every view that calls goals())
-const NO_BUILD = ["search", "craft", "regex", "campaign", "hotkeys", "sim", "economy", "filter", "well", "notes", "links", "guides", "stash"];
+const NO_BUILD = ["search", "craft", "regex", "campaign", "hotkeys", "sim", "economy", "filter", "well", "notes", "links", "guides", "stash", "atlas"];
 const GOAL_TABS = ["assistant", "checkup", "skills", "tree", "plan", "combo", "gear", "craft"];
 function syncPanels() {  // the build, its goals and the loader only where they are needed
   const needsBuild = !state.loaded && !NO_BUILD.includes(state.tab);
@@ -1472,6 +1488,48 @@ try { const a = localStorage.getItem("soe-account"); if (a) $("#impAcc").value =
 $("#btnExport").onclick = e => busy(e.target, async () => {
   const r = await api("/api/export");
   try { await navigator.clipboard.writeText(r.code); toast(T("Build code copied.", "Kod buildu skopiowany.")); } catch { prompt(T("Build code:", "Kod buildu:"), r.code); }
+});
+$("#btnBuildSave").onclick = e => busy(e.target, async () => {
+  const r = await api("/api/buildfile/save", {body: {}});
+  toast(`${T("Saved for the game", "Zapisano dla gry")}: ${r.file}` + (r.left_out.length ? `. ${T("Not in the file", "Nie ma w pliku")}: ${r.left_out.join("; ")}` : ""), 15000);
+});
+$("#btnBuildOpen").onclick = () => $("#buildPick").click();
+$("#buildPick").onchange = async () => {
+  const f = $("#buildPick").files[0];
+  $("#buildPick").value = "";
+  if (!f || !replaceOk()) return;
+  await busy($("#btnBuildOpen"), async () => {
+    const r = await api("/api/buildfile/load", {body: {text: await f.text()}});
+    state.cache = {};
+    await refreshBadge(); render();
+    $("#buildNotes").innerHTML = `<p><b>${esc(r.name)}</b>: ${T("passives", "pasywki")} ${r.passives}, ${T("skills", "skille")} ${r.skills}. ${T("A .build file has no items, only notes about them, so the numbers are without gear. Gems get an estimated level.", "Plik .build nie ma itemów, tylko notatki o nich, więc liczby są bez ekwipunku. Gemy dostają szacowany poziom.")}</p>` +
+      (r.left_out.length ? `<p class="neg">${T("Left out", "Pominięto")}: ${esc(r.left_out.join("; "))}</p>` : "") +
+      (r.description ? `<p>${esc(r.description).replace(/\n/g, "<br>")}</p>` : "") +
+      r.notes.map(n => `<details><summary>${esc(n.slot)}</summary>${esc(n.text).replace(/\n/g, "<br>")}</details>`).join("");
+    $("#loadPanel").open = true;
+  });
+};
+const replaceOk = () => !state.loaded || confirm(T("This replaces the loaded build. Go on?", "To zastąpi wczytany build. Kontynuować?"));
+let newClasses = [];
+function showAsc() {
+  const c = newClasses.find(x => x.class === $("#newClass").value);
+  $("#newAsc").innerHTML = `<option value="">${T("no ascendancy", "bez ascendancy")}</option>` + (c ? c.ascendancies : []).map(a => `<option>${esc(a)}</option>`).join("");
+}
+async function loadClasses() {
+  if (newClasses.length) return;
+  try { newClasses = (await api("/api/classes")).classes; } catch { return; }
+  $("#newBuild").hidden = !newClasses.length;
+  $("#newClass").innerHTML = newClasses.map(c => `<option>${esc(c.class)}</option>`).join("");
+  showAsc();
+}
+$("#loadPanel").addEventListener("toggle", () => { if ($("#loadPanel").open) loadClasses(); });
+$("#newClass").onchange = showAsc;
+$("#btnNew").onclick = e => replaceOk() && busy(e.target, async () => {
+  await api("/api/new_build", {body: {class: $("#newClass").value, ascendancy: $("#newAsc").value || null, level: Number($("#newLevel").value) || 1}});
+  $("#buildNotes").innerHTML = "";
+  state.cache = {};
+  await refreshBadge(); render();
+  toast(T("New build. Give it gear and gems in Path of Building, or try changes here.", "Nowy build. Ekwipunek i gemy dodasz w Path of Building albo wypróbujesz zmiany tutaj."));
 });
 $("#btnReset").onclick = e => busy(e.target, async () => { await api("/api/reset", {body: {}}); await refreshBadge(); render(); toast(T("Build back as loaded.", "Build jak po wczytaniu.")); });
 $("#btnTheme").onclick = () => {

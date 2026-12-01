@@ -16,6 +16,18 @@ local function scalars(out)
 	return res
 end
 
+-- The gem with the game's own id (what .build files use; PoB's table keys are its own): name, skill, support or not.
+function soe.gem_by_game_id(gameId)
+	local variants = build.data.gemsByGameId[gameId]
+	local best
+	for _, gem in pairs(variants or {}) do
+		if gem.grantedEffect and (not best or tostring(gem.variantId) < tostring(best.variantId)) then best = gem end
+	end
+	if not best then return nil end
+	return { name = best.name, game_id = best.gameId, variant = best.variantId, skill_id = best.grantedEffectId,
+		support = best.grantedEffect.support and true or false }
+end
+
 -- ---- character -------------------------------------------------------------
 function soe.set_class(className, ascendName)
 	local spec = build.spec

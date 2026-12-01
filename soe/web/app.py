@@ -627,7 +627,7 @@ OVERLAYS = {"price": "overlay-price.html", "regex": "regex.html", "campaign": "o
             "settings": "settings.html", "sim": "simulator.html", "economy": "economy.html",
             "filter": "lootfilter.html", "upgrade": "quickupgrade.html", "instill": "instill.html",
             "well": "wellofsouls.html", "notes": "notes.html", "wheel": "wheel.html", "guides": "guides.html",
-            "links": "links.html", "stash": "stash.html"}
+            "links": "links.html", "stash": "stash.html", "atlas": "atlas.html"}
 
 
 @app.get("/favicon.ico", include_in_schema=False)
@@ -824,6 +824,77 @@ def game_settings(payload: dict = Body(...)):
         tr.saved["character"] = payload.get("character") or None
         tr._write()
     return service.state()
+
+
+def _atlas(fn):
+    """fn(trees), with the player's message when the tree data is missing or the plan is not one."""
+    from soe.kb import gametrees
+    try:
+        return fn(gametrees.atlas_trees())
+    except gametrees.NoData:
+        return JSONResponse({"error": t("The atlas data could not be fetched. Try again in 10 minutes.",
+                                        "Nie udało się pobrać danych Atlasu. Spróbuj za 10 minut.")}, status_code=503)
+    except ValueError as e:
+        return JSONResponse({"error": str(e)}, status_code=400)
+
+
+@app.get("/api/atlas")
+def atlas():
+    from soe import atlasplan
+    return _atlas(lambda trees: {"trees": trees, "plans": atlasplan.plans(trees)})
+
+
+@app.post("/api/atlas/{action}")
+def atlas_change(action: str, payload: dict = Body(...)):
+    """save {id, name, picks} | delete {id} | encode {picks} | decode {code}"""
+    from soe import atlasplan as A
+    fn = {"save": lambda tr: {"plans": A.save(payload, tr)},
+          "delete": lambda tr: {"plans": A.delete(str(payload.get("id") or ""), tr)},
+          "encode": lambda tr: {"code": A.encode(A.clean(payload.get("picks"), tr)[0])},
+          "decode": lambda tr: A.decode(str(payload.get("code") or ""), tr)}.get(action)
+    return _atlas(fn) if fn else JSONResponse({"error": "unknown action"}, status_code=404)
+
+
+def _buildfile(fn, *args):
+    from soe.kb import gametrees
+    try:
+        return locked(fn, session, *args)
+    except gametrees.NoData:
+        return JSONResponse({"error": t("GGG's passive tree data could not be fetched. Try again in 10 minutes.",
+                                        "Nie udało się pobrać danych drzewka od GGG. Spróbuj za 10 minut.")}, status_code=503)
+    except (ValueError, OSError) as e:
+        return JSONResponse({"error": str(e)}, status_code=400)
+
+
+@app.get("/api/classes")
+def build_classes():
+    from soe import buildfile
+    from soe.kb import gametrees
+    try:
+        return {"classes": buildfile.classes()}
+    except gametrees.NoData:
+        return {"classes": []}
+
+
+@app.post("/api/new_build")
+def new_build(payload: dict = Body(...)):
+    from soe import buildfile
+    r = _buildfile(buildfile.new, str(payload.get("class") or ""), payload.get("ascendancy") or None, payload.get("level"))
+    return r if isinstance(r, JSONResponse) else _saved(r)
+
+
+@app.post("/api/buildfile/save")
+def buildfile_save(payload: dict = Body(default={})):
+    """The loaded build as a .build file in the game's Build Planner folder."""
+    from soe import buildfile
+    return _buildfile(buildfile.save, payload.get("name") or None)
+
+
+@app.post("/api/buildfile/load")
+def buildfile_load(payload: dict = Body(...)):
+    from soe import buildfile
+    r = _buildfile(buildfile.load, str(payload.get("text") or ""))
+    return r if isinstance(r, JSONResponse) else _saved(r)
 
 
 def _stash(fn):
