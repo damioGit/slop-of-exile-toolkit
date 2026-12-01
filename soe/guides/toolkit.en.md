@@ -12,6 +12,7 @@ Everything runs on your computer. No account, no login, nothing paid. Start it w
 | Shift+Space | the list of saved search patterns |
 | F6 | campaign guide and speedrun timer |
 | F7 | notes and drawing board |
+| Shift+F7, Ctrl+F7 | draw over the game; let clicks go through the notes |
 | F8 | stash value: while it is open, Ctrl+C on an item adds it |
 | F9 | economy |
 | F10 | cheat sheets: Expedition and Sekhemas |

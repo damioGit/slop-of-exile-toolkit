@@ -27,7 +27,7 @@ label.chk { display: flex; gap: 8px; align-items: center; padding: 4px 0; }
 @media (max-width: 520px) { .row { grid-template-columns: minmax(0, 1fr); } .row.chat { grid-template-columns: 100px minmax(0, 1fr) 32px; } }
 </style>
 <link rel="stylesheet" href="/static/soe.css?v=2">
-<script>try { const t = localStorage.getItem("soe-theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
+<script src="/static/look.js"></script>
 </head>
 <body>
 <div class="wrap">
@@ -43,6 +43,10 @@ label.chk { display: flex; gap: 8px; align-items: center; padding: 4px 0; }
     <div class="row"><span data-pl="Wartość skrytki (pokaż/ukryj; otwarta dodaje itemy, które kopiujesz przez Ctrl+C)">Stash value (show/hide; while open, adds the items you copy with Ctrl+C)</span><input class="key" type="text" data-panel="stash" readonly></div>
     <div class="row"><span data-pl="Ekonomia (pokaż/ukryj)">Economy (show/hide)</span><input class="key" type="text" data-panel="economy" readonly></div>
     <div class="row"><span data-pl="Ściągi: Expedition i Sekhemas (pokaż/ukryj)">Cheat sheets: Expedition and Sekhemas (show/hide)</span><input class="key" type="text" data-panel="sheets" readonly></div>
+    <div class="row"><span data-pl="Rysowanie na ekranie gry (pokaż/ukryj)">Draw over the game (show/hide)</span><input class="key" type="text" data-panel="draw" readonly></div>
+    <div class="row"><span data-pl="Klasy i ascendancy (pokaż/ukryj)">Classes and ascendancies (show/hide)</span><input class="key" type="text" data-panel="classes" readonly></div>
+    <div class="row"><span data-pl="Podgląd klawiatury (pokaż/ukryj)">Keyboard view (show/hide)</span><input class="key" type="text" data-panel="keys" readonly></div>
+    <div class="row"><span data-pl="Klikanie przez notatki (włącz/wyłącz)">Clicks go through the notes (on/off)</span><input class="key" type="text" id="k_notes_lock" readonly></div>
     <div class="row"><span data-pl="Koło szybkich akcji">Quick action wheel</span><input class="key" type="text" id="k_wheel_key" readonly></div>
     <label class="chk"><input type="checkbox" id="advanced"> <span data-pl="Kopiuj z tierami modów (Ctrl+Alt+C)">Copy with mod tiers (Ctrl+Alt+C)</span></label>
     <label class="chk"><input type="checkbox" id="copyPreview"> <span data-pl="Po moim Ctrl+C na itemie pokaż szybką cenę (bez wyszukiwania na trade)">After my own Ctrl+C on an item, show a quick price (no trade search)</span></label>
@@ -61,9 +65,25 @@ label.chk { display: flex; gap: 8px; align-items: center; padding: 4px 0; }
     <button class="btn small" id="addChat" data-pl="+ Dodaj komendę">+ Add a command</button>
   </div>
 
+  <div class="card">
+    <h3 data-pl="Koło akcji">Action wheel</h3>
+    <div id="wheelRows"></div>
+    <button class="btn small" id="addWheel" data-pl="+ Dodaj akcję">+ Add an action</button>
+  </div>
+
   <button class="btn primary" id="save" data-pl="Zapisz">Save</button><span class="msg" id="msg"></span>
 
   <div class="card" style="margin-top:16px">
+    <h3 data-pl="Wygląd">Look</h3>
+    <div class="row"><span data-pl="Kolor przycisków i zakładek">Colour of buttons and tabs</span><select id="accent"></select></div>
+    <div class="row"><span data-pl="Rozmiar tekstu w głównym oknie">Text size in the main window</span><span><input type="range" id="textSize" min="90" max="125" step="5"> <b id="textVal"></b></span></div>
+    <div class="row"><span data-pl="Tapeta głównego okna (PNG, JPG, WebP)">Wallpaper of the main window (PNG, JPG, WebP)</span>
+      <span><button class="btn small" id="paperPick" data-pl="Wybierz…">Pick…</button> <button class="btn small" id="paperOff" data-pl="Usuń">Remove</button></span></div>
+    <input type="file" id="paperFile" accept="image/png,image/jpeg,image/webp" hidden>
+    <span class="msg" id="lookMsg" role="status"></span>
+  </div>
+
+  <div class="card">
     <h3 data-pl="Kopia ustawień">Settings backup</h3>
     <p class="sub" data-pl="Jeden plik ze skrótami, kołem, wzorcami, notatkami, linkami, regułami cennych modów, ustawieniami filtra i runami. Przywrócenie zastępuje obecne ustawienia; toolkit najpierw zapisuje je w data/user/backups.">One file with your hotkeys, wheel, patterns, notes, links, valuable mod rules, filter settings and runs. Restoring replaces the current settings; the toolkit saves them to data/user/backups first.</p>
     <a class="btn" href="/api/backup" download data-pl="Pobierz kopię" style="text-decoration:none">Download a backup</a>
@@ -109,6 +129,36 @@ function bindKeyInputs() {
   });
 }
 
+// ---- the action wheel
+let wheel = [], overlays = [];
+const KINDS = [["chat", "Chat command", "Komenda czatu"], ["regex", "Pattern slot", "Slot wzorca"], ["overlay", "Show an overlay", "Pokaż nakładkę"]];
+function renderWheel() {
+  $("wheelRows").innerHTML = wheel.map((w, i) => `<div class="row" data-w="${i}" style="flex-wrap:wrap;gap:6px">
+    <input type="text" data-f="label" maxlength="40" value="${esc(w.label)}" aria-label="${T("Name", "Nazwa")}" style="flex:1;min-width:110px">
+    <select data-f="action" aria-label="${T("Action", "Akcja")}">${KINDS.map(([k, en, pl]) => `<option value="${k}" ${k === w.action ? "selected" : ""}>${esc(T(en, pl))}</option>`).join("")}</select>
+    ${w.action === "chat" ? `<input type="text" data-f="arg" list="cmds" value="${esc(w.arg)}" placeholder="/hideout" style="flex:1;min-width:110px">`
+      : w.action === "regex" ? `<select data-f="arg">${[1, 2, 3, 4, 5, 6, 7, 8].map(n => `<option ${n === w.arg ? "selected" : ""}>${n}</option>`).join("")}</select>`
+      : `<select data-f="arg">${overlays.map(o => `<option value="${esc(o.id)}" ${o.id === w.arg ? "selected" : ""}>${esc(o.label)}</option>`).join("")}</select>`}
+    <button class="btn small" data-up="${i}" ${i ? "" : "disabled"} aria-label="${T("Move up", "Wyżej")}">↑</button>
+    <button class="btn small" data-out="${i}" aria-label="${T("Remove", "Usuń")}">✕</button></div>`).join("");
+  $("addWheel").disabled = wheel.length >= 12;
+}
+$("wheelRows").addEventListener("change", e => {
+  const r = e.target.closest("[data-w]"), f = e.target.dataset.f;
+  if (!r || !f) return;
+  const w = wheel[Number(r.dataset.w)];
+  w[f] = f === "arg" && w.action === "regex" ? Number(e.target.value) : e.target.value.trim();
+  if (f === "action") { w.arg = w.action === "chat" ? "/hideout" : w.action === "regex" ? 1 : "notes"; renderWheel(); }
+});
+$("wheelRows").addEventListener("click", e => {
+  const d = e.target.dataset;
+  if (d.out !== undefined) wheel.splice(Number(d.out), 1);
+  else if (d.up !== undefined) wheel.splice(Number(d.up) - 1, 0, ...wheel.splice(Number(d.up), 1));
+  else return;
+  renderWheel();
+});
+$("addWheel").onclick = () => { wheel.push({label: T("New", "Nowa"), action: "chat", arg: "/hideout"}); renderWheel(); };
+
 function chatRow(key, cmd) {
   return `<div class="row chat"><input class="key" type="text" value="${esc(key)}" readonly>
     <input type="text" class="cmd" list="cmds" value="${esc(cmd)}" placeholder="/hideout">
@@ -121,6 +171,8 @@ function render() {
   $("k_campaign_overlay").value = cfg.campaign_overlay || "";
   $("k_notes_overlay").value = cfg.notes_overlay || "";
   $("k_wheel_key").value = cfg.wheel_key || "";
+  $("k_notes_lock").value = cfg.notes_lock || "";
+  wheel = (cfg.wheel || []).map(x => ({...x})); renderWheel();
   document.querySelectorAll("[data-panel]").forEach(i => { i.value = (cfg.panels || {})[i.dataset.panel] || ""; });
   $("advanced").checked = !!cfg.advanced_copy;
   $("onlyGame").checked = !!cfg.only_in_game;
@@ -144,7 +196,7 @@ function collect() {
   });
   const panels = {...cfg.panels};
   document.querySelectorAll("[data-panel]").forEach(i => { panels[i.dataset.panel] = i.value; });
-  return {panels, hotkeys: {...cfg.hotkeys, price: $("k_price").value}, regex_overlay: $("k_regex_overlay").value,
+  return {panels, wheel, notes_lock: $("k_notes_lock").value, hotkeys: {...cfg.hotkeys, price: $("k_price").value}, regex_overlay: $("k_regex_overlay").value,
           campaign_overlay: $("k_campaign_overlay").value, notes_overlay: $("k_notes_overlay").value,
           wheel_key: $("k_wheel_key").value, advanced_copy: $("advanced").checked,
           copy_preview: $("copyPreview").checked, only_in_game: $("onlyGame").checked, regex, chat};
@@ -152,7 +204,7 @@ function collect() {
 
 async function load() {
   const r = await (await fetch("/api/desktop/settings", {headers: {"X-SOE-Lang": LANG}})).json();
-  cfg = r.settings; cmds = r.commands; render();
+  cfg = r.settings; cmds = r.commands; overlays = r.overlays; render();
 }
 
 $("addChat").onclick = () => { $("chatRows").insertAdjacentHTML("beforeend", chatRow("", "")); bindKeyInputs(); };
@@ -187,6 +239,25 @@ $("restoreFile").onchange = async () => {
   say("ok", T("Restored. The previous settings are in ", "Przywrócono. Poprzednie ustawienia są w ") + j.safety);
 };
 load();
+
+// ---- the look: kept on this computer, works at once
+const L = window.SOE_LOOK, ACCENT = {"": ["Blood red", "Krwista czerwień"], jade: ["Jade", "Jadeit"], azure: ["Blue", "Niebieski"], amber: ["Amber", "Bursztyn"]};
+$("accent").innerHTML = L.accents.map(a => `<option value="${a}" ${a === L.get("accent", "") ? "selected" : ""}>${esc(T(...ACCENT[a]))}</option>`).join("");
+$("accent").onchange = () => L.set("accent", $("accent").value);
+$("textSize").value = L.get("text", "100");
+const showSize = () => { $("textVal").textContent = $("textSize").value + "%"; };
+$("textSize").oninput = showSize;
+$("textSize").onchange = () => L.set("text", $("textSize").value === "100" ? "" : $("textSize").value);
+showSize();
+async function paper(body) {
+  const r = await fetch("/api/wallpaper", {method: "POST", headers: {"X-SOE-Lang": LANG}, body});
+  const j = await r.json();
+  $("lookMsg").textContent = j.error || "";
+  if (r.ok) L.set("wallpaper", j.set ? String(Date.now()) : "");
+}
+$("paperPick").onclick = () => $("paperFile").click();
+$("paperFile").onchange = () => { const f = $("paperFile").files[0]; $("paperFile").value = ""; if (f) paper(f); };
+$("paperOff").onclick = () => paper("");
 </script>
 </body>
 </html>

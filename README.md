@@ -33,6 +33,7 @@ never read from memory: the toolkit uses the clipboard (Ctrl+C on an item) and t
 | Shift+Space | the list of saved search patterns |
 | F6 | campaign guide (steps of the zone you are in) and speedrun timer |
 | F7 | notes and drawing boards |
+| Shift+F7, Ctrl+F7 | draw over the game; let clicks go through the notes |
 | F8 | stash value: while it is open, Ctrl+C on an item adds it |
 | F9 | economy |
 | F10 | cheat sheets: Expedition and Sekhemas |

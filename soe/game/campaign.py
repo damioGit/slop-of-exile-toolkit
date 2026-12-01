@@ -127,7 +127,7 @@ class Tracker:
         with self.lock:
             k = ev["kind"]
             if k == "area":
-                self._enter(ev["id"].lower(), ev["level"], ev["ts"])
+                self._enter(ev["id"].lower(), ev["level"], ev["ts"], ev.get("tick"))
             elif k == "scene":
                 self.scene = ev["name"]
             elif k == "level":
@@ -136,14 +136,26 @@ class Tracker:
                 self.whispers.insert(0, {k2: ev[k2] for k2 in ("direction", "who", "text", "ts")})
                 del self.whispers[20:]
 
-    def _enter(self, zone: str, level: int, ts: float) -> None:
+    @staticmethod
+    def _since(run: dict, ts: float, tick: int | None) -> float:
+        """Seconds from the run's start. The log's dates are whole seconds; its millisecond counter is exact, but it
+        starts again with Windows, so it only counts while it agrees with the dates. The start itself stays the date:
+        that is how a run is known again when the log is read once more."""
+        by_date = ts - run["start"]
+        if tick is not None and run.get("tick") is not None:
+            exact = (tick - run["tick"]) / 1000
+            if abs(exact - by_date) < 1.5:
+                return exact
+        return by_date
+
+    def _enter(self, zone: str, level: int, ts: float, tick: int | None = None) -> None:
         r = route()
         self.zone, self.zone_level = zone, level
         changed = False
         # a new character: The Riverbank at area level 1 starts a new campaign and a new run
         if zone == r.start_zone and level == 1:
             self.saved.update(done=[], furthest=-1,
-                              run={"start": ts, "splits": {}, "acts": {}, "finish": None})
+                              run={"start": ts, "tick": tick, "splits": {}, "acts": {}, "finish": None})
             changed = True
         idx = r.first_index.get(zone)
         if idx is not None and idx > self.saved["furthest"] and not zone.endswith("_town"):
@@ -151,15 +163,16 @@ class Tracker:
             changed = True
         run = self.saved.get("run")
         if run and not run.get("finish"):
+            at = self._since(run, ts, tick)
             if zone not in run["splits"]:
-                run["splits"][zone] = ts - run["start"]
+                run["splits"][zone] = at
                 changed = True
             act = next((a["number"] for a in r.speed_acts if zone in a["zones"]), None)
             if act is not None and str(act) not in run["acts"]:
-                run["acts"][str(act)] = ts - run["start"]
+                run["acts"][str(act)] = at
                 changed = True
             if zone == r.finish_zone:
-                run["finish"] = ts - run["start"]
+                run["finish"] = at
                 me = self._me()
                 done = {**run, "character": me["name"] if me else None, "cls": me["cls"] if me else None}
                 # the log is read again after a restart: the same run is kept once

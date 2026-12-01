@@ -5,6 +5,8 @@ import json
 import os
 from pathlib import Path
 
+from soe.i18n import t
+
 ROOT = Path(__file__).resolve().parents[2]
 SETTINGS = Path(os.environ.get("SOE_DESKTOP_SETTINGS") or ROOT / "data" / "user" / "desktop.json")
 DEFAULTS = {
@@ -17,8 +19,9 @@ DEFAULTS = {
     "regex_overlay": "shift+space",
     "campaign_overlay": "f6",  # shows / hides the campaign guide and speedrun timer
     "notes_overlay": "f7",     # notes and whiteboards over the game
+    "notes_lock": "ctrl+f7",   # clicks go through the notes to the game, until the same key again
     # more overlays, each shown and hidden by its key (see PANELS in app.py)
-    "panels": {"stash": "f8", "economy": "f9", "sheets": "f10"},
+    "panels": {"stash": "f8", "economy": "f9", "sheets": "f10", "draw": "shift+f7", "classes": "", "keys": ""},
     "wheel_key": "ctrl+space",  # the quick action wheel at the cursor
     # wheel actions: chat (a command), regex (a pattern slot), overlay (show one), price_list (the list mode)
     "wheel": [
@@ -50,6 +53,42 @@ CHAT_COMMANDS = [
     ("/passives", "Passive points from quests", "Punkty pasywne z questów"),
     ("/deaths", "Deaths on this character", "Śmierci tej postaci"),
 ]
+
+
+# what a wheel entry can show
+WHEEL_OVERLAYS = [("campaign", "Campaign", "Kampania"), ("notes", "Notes", "Notatki"), ("regex", "Search patterns", "Wzorce"),
+                  ("stash", "Stash value", "Wartość skrytki"), ("economy", "Economy", "Ekonomia"),
+                  ("sheets", "Cheat sheets", "Ściągi"), ("draw", "Draw over the game", "Rysowanie na grze"),
+                  ("classes", "Classes", "Klasy"), ("keys", "Keyboard", "Klawiatura")]
+
+
+def valid_wheel(items) -> bool:
+    """At most 12 entries, each one action: a chat command, a pattern slot or an overlay."""
+    if not isinstance(items, list) or len(items) > 12:
+        return False
+    for it in items:
+        if not isinstance(it, dict) or not isinstance(it.get("label"), str) or not 0 < len(it["label"].strip()) <= 40:
+            return False
+        act, arg = it.get("action"), it.get("arg")
+        ok = {"chat": isinstance(arg, str) and arg[:1] in ("/", "@") and len(arg) <= 200 and "\n" not in arg and "\r" not in arg,
+              "regex": isinstance(arg, int) and not isinstance(arg, bool) and 1 <= arg <= 8,
+              "overlay": arg in [o[0] for o in WHEEL_OVERLAYS]}.get(act)
+        if not ok:
+            return False
+    return True
+
+
+def describe_keys(cfg: dict) -> list[dict]:
+    names = {o[0]: t(o[1], o[2]) for o in WHEEL_OVERLAYS}
+    out = [(cfg.get("hotkeys", {}).get("price"), t("Price check", "Wycena")),
+           (cfg.get("regex_overlay"), names["regex"]), (cfg.get("campaign_overlay"), names["campaign"]),
+           (cfg.get("notes_overlay"), names["notes"]),
+           (cfg.get("notes_lock"), t("Clicks through the notes", "Klikanie przez notatki")),
+           (cfg.get("wheel_key"), t("Action wheel", "Koło akcji"))]
+    out += [(k, names.get(n, n)) for n, k in (cfg.get("panels") or {}).items()]
+    out += [(k, t(f"Pattern {n}", f"Wzorzec {n}")) for k, n in (cfg.get("regex") or {}).items()]
+    out += list((cfg.get("chat") or {}).items())
+    return [{"key": k.lower(), "label": v} for k, v in out if k]
 
 
 def validate_hotkey(key: str) -> bool:

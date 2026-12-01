@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Keyboard</title>
+<style>
+* { box-sizing: border-box; }
+body { margin: 0; }
+.wrap { max-width: 1100px; margin: 0 auto; padding: 16px; }
+html.float .wrap { padding: 8px; }
+.sub { color: var(--muted); margin: 0 0 12px; }
+.kb { display: grid; gap: 4px; overflow-x: auto; padding-bottom: 6px; }
+.kr { display: flex; gap: 4px; min-width: 640px; }
+.k { flex: var(--w, 1) 1 0; min-width: 0; height: 46px; padding: 3px 5px; border: 1px solid var(--line); border-radius: 3px;
+  background: var(--panel-2); color: var(--muted); font-size: 12px; overflow: hidden; }
+.k small { display: block; color: var(--gold-2); font-size: 10px; line-height: 1.15; overflow: hidden; }
+.k.used { border-color: var(--gold); color: var(--text); background: color-mix(in srgb, var(--gold) 14%, var(--panel-2)); }
+.k.down { background: var(--jade); color: #0b1210; border-color: var(--jade); }
+.k.down small { color: #0b1210; }
+.mods { display: flex; gap: 6px; flex-wrap: wrap; margin: 10px 0; }
+.mods button { background: var(--panel-2); color: var(--text); border: 1px solid var(--line-2); border-radius: 3px; padding: 4px 10px; cursor: pointer; font: inherit; }
+.mods button.on { border-color: var(--gold); color: var(--gold-2); }
+table { width: 100%; border-collapse: collapse; }
+td { padding: 4px; border-bottom: 1px solid var(--line); }
+td:first-child { white-space: nowrap; color: var(--gold-2); }
+.muted { color: var(--muted); font-size: 12px; }
+</style>
+<link rel="stylesheet" href="/static/soe.css?v=2">
+<script src="/static/look.js"></script>
+<script src="/static/float.js"></script>
+</head>
+<body>
+<div class="wrap">
+  <h1 class="has-icon" style="--icon:url('/api/icon?name=Fracturing%20Orb')" data-pl="Klawiatura">Keyboard</h1>
+  <p class="sub" data-pl="Złote klawisze mają skrót toolkitu. Wybierz Ctrl, Shift albo Alt, żeby zobaczyć skróty z nimi. Gdy to okno jest aktywne, wciśnięte klawisze świecą na zielono; w grze nic nie jest podglądane.">Gold keys have a toolkit hotkey. Pick Ctrl, Shift or Alt to see the ones that use them. While this window is active, the keys you press light up green; nothing is watched in game.</p>
+  <div class="mods" id="mods"></div>
+  <div class="kb" id="kb"></div>
+  <p class="muted" id="mouse"></p>
+  <div class="card"><table id="list"></table></div>
+</div>
+<script>
+(() => {  // its own scope: names this common broke the app's bridge to the page
+let LANG = "en";
+try { LANG = localStorage.getItem("soe-lang") || ((navigator.language || "").toLowerCase().startsWith("pl") ? "pl" : "en"); } catch (e) {}
+function T(en, pl) { return LANG === "pl" ? pl : en; }
+if (LANG === "pl") document.querySelectorAll("[data-pl]").forEach(el => { el.textContent = el.dataset.pl; });
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+// name in the settings, width, KeyboardEvent.code
+const row = s => s.split(" ").map(x => { const [n, w, c] = x.split(":"); return [n, Number(w) || 1, c]; });
+const ROWS = [
+  row("esc:1:Escape f1::F1 f2::F2 f3::F3 f4::F4 f5::F5 f6::F6 f7::F7 f8::F8 f9::F9 f10::F10 f11::F11 f12::F12"),
+  row("`::Backquote 1::Digit1 2::Digit2 3::Digit3 4::Digit4 5::Digit5 6::Digit6 7::Digit7 8::Digit8 9::Digit9 0::Digit0 -::Minus =::Equal backspace:2:Backspace"),
+  row("tab:1.5:Tab q::KeyQ w::KeyW e::KeyE r::KeyR t::KeyT y::KeyY u::KeyU i::KeyI o::KeyO p::KeyP [::BracketLeft ]::BracketRight \\:1.5:Backslash"),
+  row("caps:1.8:CapsLock a::KeyA s::KeyS d::KeyD f::KeyF g::KeyG h::KeyH j::KeyJ k::KeyK l::KeyL ;::Semicolon '::Quote enter:2.2:Enter"),
+  row("shift:2.3:ShiftLeft z::KeyZ x::KeyX c::KeyC v::KeyV b::KeyB n::KeyN m::KeyM ,::Comma .::Period /::Slash shift:2.7:ShiftRight"),
+  row("ctrl:1.5:ControlLeft win:1.2:MetaLeft alt:1.2:AltLeft space:6:Space alt:1.2:AltRight win:1.2:MetaRight ctrl:1.5:ControlRight"),
+];
+const MODS = ["ctrl", "shift", "alt"];
+let keys = [], on = new Set();
+const down = new Set();
+function render() {
+  $("mods").innerHTML = MODS.map(m => `<button data-mod="${m}" class="${on.has(m) ? "on" : ""}" aria-pressed="${on.has(m)}">${m[0].toUpperCase() + m.slice(1)}</button>`).join("");
+  const want = [...on].sort().join("+");
+  const here = {};
+  for (const k of keys) {
+    const parts = k.key.split("+").map(x => x.trim());
+    const base = parts.filter(p => !MODS.includes(p)).join("+");
+    if (parts.filter(p => MODS.includes(p)).sort().join("+") === want) here[base] = k.label;
+  }
+  $("kb").innerHTML = ROWS.map(r => `<div class="kr">${r.map(([n, w, c]) => `<div class="k ${here[n] || on.has(n) ? "used" : ""} ${down.has(c) ? "down" : ""}" style="--w:${w}" title="${esc(here[n] || "")}">${esc(n)}<small>${esc(here[n] || "")}</small></div>`).join("")}</div>`).join("");
+  $("list").innerHTML = keys.map(k => `<tr><td>${esc(k.key)}</td><td>${esc(k.label)}</td></tr>`).join("");
+}
+$("mods").onclick = e => { const m = e.target.dataset.mod; if (m) { on.has(m) ? on.delete(m) : on.add(m); render(); } };
+addEventListener("keydown", e => { if (e.key !== "Escape") e.preventDefault(); down.add(e.code); render(); });
+addEventListener("keyup", e => { down.delete(e.code); render(); });
+addEventListener("blur", () => { down.clear(); render(); });
+addEventListener("pointerdown", e => { $("mouse").textContent = `${T("Mouse button", "Przycisk myszy")}: ${[T("left", "lewy"), T("middle", "środkowy"), T("right", "prawy"), "4", "5"][e.button] || e.button}`; });
+fetch("/api/desktop/keys", {headers: {"X-SOE-Lang": LANG}}).then(r => r.json()).then(r => { keys = r.keys; render(); });
+render();
+})();
+</script>
+</body>
+</html>

@@ -19,7 +19,7 @@ from datetime import datetime
 from pathlib import Path
 
 GAME_DIR = "Path of Exile 2"
-_TS = re.compile(r"^(\d{4}/\d\d/\d\d \d\d:\d\d:\d\d) ")
+_TS = re.compile(r"^(\d{4}/\d\d/\d\d \d\d:\d\d:\d\d) (?:(\d+) )?")  # the date, then milliseconds since Windows started
 PATTERNS = [
     ("area", re.compile(r'Generating level (\d+) area "([^"]+)"')),
     ("scene", re.compile(r"\[SCENE\] Set Source \[(.+)\]$")),
@@ -43,7 +43,7 @@ def parse_line(line: str) -> dict | None:
         g = rx.search(line)
         if not g:
             continue
-        ev: dict = {"kind": kind, "ts": ts}
+        ev: dict = {"kind": kind, "ts": ts, "tick": int(m.group(2)) if m.group(2) else None}
         if kind == "area":
             ev.update(level=int(g.group(1)), id=g.group(2))
         elif kind == "scene":

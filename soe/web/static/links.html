@@ -21,7 +21,7 @@ body { margin: 0; }
 .empty { color: var(--muted); }
 </style>
 <link rel="stylesheet" href="/static/soe.css?v=2">
-<script>try { const t = localStorage.getItem("soe-theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
+<script src="/static/look.js"></script>
 </head>
 <body>
 <div class="wrap">
@@ -32,7 +32,7 @@ body { margin: 0; }
     <form class="form" id="form">
       <input type="text" id="title" maxlength="80" placeholder="Name" data-pl-ph="Nazwa" aria-label="Name">
       <input type="text" id="url" maxlength="2000" placeholder="https://" aria-label="Address" spellcheck="false" required>
-      <input type="text" id="group" maxlength="40" list="groups" placeholder="Group (optional)" data-pl-ph="Grupa (opcjonalnie)" aria-label="Group">
+      <input type="text" id="group" maxlength="40" list="groups" placeholder="Folder, e.g. Trade / Rings" data-pl-ph="Folder, np. Trade / Ringi" aria-label="Group">
       <button class="btn primary" type="submit" data-pl="Zapisz">Save</button>
     </form>
     <datalist id="groups"></datalist>
@@ -64,7 +64,17 @@ function render() {
   $("formTitle").textContent = editing ? T("Change a link", "Zmień link") : T("Add a link", "Dodaj link");
   const groups = [...new Set(links.map(l => l.group || ""))].sort((a, b) => (a === "") - (b === "") || a.localeCompare(b));
   $("groups").innerHTML = groups.filter(Boolean).map(g => `<option value="${esc(g)}">`).join("");
-  let h = groups.map(g => `<div class="card"><h3>${esc(g || T("My links", "Moje linki"))}</h3>${links.filter(l => (l.group || "") === g).map(l => row(l, true)).join("")}</div>`).join("");
+  // "Trade / Rings" is a folder inside a folder
+  const tree = {sub: {}, links: []};
+  for (const l of links) {
+    let at = tree;
+    for (const part of (l.group || "").split("/").map(x => x.trim()).filter(Boolean)) at = at.sub[part] || (at.sub[part] = {sub: {}, links: []});
+    at.links.push(l);
+  }
+  const inside = f => f.links.map(l => row(l, true)).join("") + Object.keys(f.sub).sort((a, b) => a.localeCompare(b)).map(n =>
+    `<details open style="margin:6px 0 0 12px"><summary>${esc(n)}</summary>${inside(f.sub[n])}</details>`).join("");
+  let h = Object.keys(tree.sub).sort((a, b) => a.localeCompare(b)).map(n => `<div class="card"><h3>${esc(n)}</h3>${inside(tree.sub[n])}</div>`).join("") +
+    (tree.links.length ? `<div class="card"><h3>${T("My links", "Moje linki")}</h3>${tree.links.map(l => row(l, true)).join("")}</div>` : "");
   if (!links.length) h = `<div class="card"><h3>${T("My links", "Moje linki")}</h3><div class="empty">${T("Nothing saved yet.", "Jeszcze nic nie zapisano.")}</div></div>`;
   h += `<div class="card"><h3>${T("Useful pages", "Przydatne strony")}</h3>${defaults.map(l => row(l, false)).join("")}</div>`;
   $("list").innerHTML = h;

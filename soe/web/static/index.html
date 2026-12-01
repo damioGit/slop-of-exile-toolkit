@@ -6,6 +6,7 @@
 <title>Slop of Exile Toolkit</title>
 <link rel="icon" href="/static/idol.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/static/soe.css?v=2">
+<script src="/static/look.js"></script>
 <style>
 /* Layout: the carved lintel (four groups around the idol), under it the open group's pages and the build state, then
    the page itself. The build, its goals and the data status show only where they are used or asked for. */
@@ -300,6 +301,8 @@ button.basebtn small { display: block; color: var(--muted); font-size: 12px; }
     <button data-tab="notes" data-pl="Notatki">Notes</button>
     <button data-tab="atlas" data-pl="Atlas">Atlas</button>
     <button data-tab="sheets" data-pl="Ściągi">Cheat sheets</button>
+    <button data-tab="classes" data-pl="Klasy">Classes</button>
+    <button data-tab="keys" data-pl="Klawiatura">Keyboard</button>
     <button data-tab="stash" data-pl="Skrytka">Stash</button>
     <button data-tab="links" data-pl="Linki">Links</button>
     <button data-tab="guides" data-pl="Poradniki">Guides</button>
@@ -317,6 +320,8 @@ button.basebtn small { display: block; color: var(--muted); font-size: 12px; }
     <span id="buildMini" data-pl="brak buildu">no build</span>
     <button id="btnBuild" aria-expanded="false" aria-controls="loadPanel" data-pl="Zmień build">Change build</button>
     <button id="btnData" aria-expanded="false" aria-controls="dataPanel"><span id="dataWord" data-pl="Dane" style="padding:0">Data</span> <span id="dataDot" style="padding:0"></span></button>
+    <button id="btnFavs" data-pl="Ulubione" hidden>Favourites</button>
+    <button id="btnFav" aria-pressed="false">☆</button>
     <button id="btnLang" title="Język: polski / Language: English" aria-label="Language">PL</button>
     <button id="btnTheme" title="Light / dark theme" data-pl-title="Jasny / ciemny motyw" aria-label="Theme">◐</button>
   </div>
@@ -1333,6 +1338,10 @@ views.sheets = async el => {
   el.innerHTML = `<iframe src="/overlay/sheets" title="Cheat sheets" style="width:100%;height:calc(100vh - 232px);min-height:620px;border:0;border-radius:6px;background:var(--bg)"></iframe>`;
 };
 
+for (const [name, title] of [["classes", "Classes"], ["keys", "Keyboard"]]) views[name] = async el => {
+  el.innerHTML = `<iframe src="/overlay/${name}" title="${title}" style="width:100%;height:calc(100vh - 232px);min-height:620px;border:0;border-radius:6px;background:var(--bg)"></iframe>`;
+};
+
 views.stash = async el => {
   el.innerHTML = `<iframe src="/overlay/stash" title="Stash" style="width:100%;height:calc(100vh - 232px);min-height:620px;border:0;border-radius:6px;background:var(--bg)"></iframe>`;
 };
@@ -1373,8 +1382,8 @@ views.hotkeys = async el => {
 const GROUPS = [
   ["build", ["Build", "Build"], ["assistant", "checkup", "overview", "skills", "tree", "plan", "combo", "instill"]],
   ["items", ["Items and crafting", "Itemy i crafting"], ["gear", "upgrade", "craft", "sim", "well", "search"]],
-  ["game", ["In game", "W grze"], ["campaign", "regex", "filter", "economy", "stash", "atlas", "sheets"]],
-  ["toolkit", ["Toolkit", "Toolkit"], ["notes", "links", "guides", "hotkeys"]],
+  ["game", ["In game", "W grze"], ["campaign", "regex", "filter", "economy", "stash", "atlas", "sheets", "classes"]],
+  ["toolkit", ["Toolkit", "Toolkit"], ["notes", "links", "guides", "hotkeys", "keys"]],
 ];
 // every tab and group has a game item as its icon (poe2db art, cached on this computer): /api/ui_icons
 let UI_ICONS = {groups: {}, tabs: {}};
@@ -1387,13 +1396,31 @@ api("/api/ui_icons").then(m => {
   });
   syncGroups();
 }).catch(() => {});
+const ALL_TABS = GROUPS.flatMap(x => x[2]);
+let favTabs = [];
+try { favTabs = JSON.parse(localStorage.getItem("soe-fav-tabs") || "[]").filter(x => ALL_TABS.includes(x)); } catch {}
+$("#btnFav").onclick = () => {
+  favTabs = favTabs.includes(state.tab) ? favTabs.filter(x => x !== state.tab) : [...favTabs, state.tab];
+  try { localStorage.setItem("soe-fav-tabs", JSON.stringify(favTabs)); } catch {}
+  syncGroups();
+};
 function syncGroups() {
-  const g = (GROUPS.find(x => x[2].includes(state.tab)) || GROUPS[0]);
+  const home = (GROUPS.find(x => x[2].includes(state.tab)) || GROUPS[0]);
+  // the player's own pages ("Favourites" under the lintel); each also stays in its usual group
+  const mine = ["fav", [], favTabs];
+  const g = state.inFavs && favTabs.includes(state.tab) ? mine : home;
+  const isFav = favTabs.includes(state.tab);
+  $("#btnFav").textContent = isFav ? "★" : "☆";
+  $("#btnFav").setAttribute("aria-pressed", isFav);
+  $("#btnFav").title = isFav ? T("Take this page out of favourites", "Usuń tę stronę z ulubionych") : T("Add this page to favourites", "Dodaj tę stronę do ulubionych");
+  $("#btnFav").setAttribute("aria-label", $("#btnFav").title);
+  $("#btnFavs").hidden = !favTabs.length;
+  $("#btnFavs").setAttribute("aria-pressed", g === mine);
   $("#groups").innerHTML = GROUPS.map(([id, l]) => `<button data-group="${id}" class="${id === g[0] ? "on" : ""}">${esc(T(...l))}</button>`).join("");
   document.querySelectorAll("#tabs button").forEach(b => { b.hidden = !g[2].includes(b.dataset.tab); });
 }
 // pages that work without a build; pages that read the goal sliders (every view that calls goals())
-const NO_BUILD = ["search", "craft", "regex", "campaign", "hotkeys", "sim", "economy", "filter", "well", "notes", "links", "guides", "stash", "atlas", "sheets"];
+const NO_BUILD = ["search", "craft", "regex", "campaign", "hotkeys", "sim", "economy", "filter", "well", "notes", "links", "guides", "stash", "atlas", "sheets", "classes", "keys"];
 const GOAL_TABS = ["assistant", "checkup", "skills", "tree", "plan", "combo", "gear", "craft"];
 function syncPanels() {  // the build, its goals and the loader only where they are needed
   const needsBuild = !state.loaded && !NO_BUILD.includes(state.tab);
@@ -1445,8 +1472,13 @@ $("#mainSkill").onchange = e => busy(null, async () => {
 $("#groups").onclick = e => {
   const b = e.target.closest("[data-group]");
   if (!b) return;
+  state.inFavs = false;
   const g = GROUPS.find(x => x[0] === b.dataset.group);
-  if (g && !g[2].includes(state.tab)) { state.tab = g[2][0]; render(); }
+  if (g && !g[2].includes(state.tab)) { state.tab = g[2][0]; render(); } else syncGroups();
+};
+$("#btnFavs").onclick = () => {
+  state.inFavs = true;
+  if (favTabs.length && !favTabs.includes(state.tab)) { state.tab = favTabs[0]; render(); } else syncGroups();
 };
 $("#tabs").onclick = e => { const t = e.target.closest("button"); if (t) { state.tab = t.dataset.tab; render(); } };
 $("#btnBuild").onclick = () => {
@@ -1539,16 +1571,12 @@ $("#btnNew").onclick = e => replaceOk() && busy(e.target, async () => {
 $("#btnReset").onclick = e => busy(e.target, async () => { await api("/api/reset", {body: {}}); await refreshBadge(); render(); toast(T("Build back as loaded.", "Build jak po wczytaniu.")); });
 $("#btnTheme").onclick = () => {
   const next = document.documentElement.dataset.theme === "light" ? "dark" : "light";  // dark is the default look
-  document.documentElement.dataset.theme = next;
-  try { localStorage.setItem("soe-theme", next); } catch {}
-  // an open tool page follows at once, without losing what is in it
-  document.querySelectorAll("#view iframe").forEach(f => { try { f.contentDocument.documentElement.dataset.theme = next; } catch {} });
+  window.SOE_LOOK.set("theme", next);  // an open tool page follows at once, without losing what is in it
 };
 for (const id of ["gDamage", "gSurvive", "gSpeed", "gMana"]) {
   $("#" + id).oninput = () => { $("#" + id + "V").textContent = $("#" + id).value; };
   $("#" + id).onchange = () => { if (state.tab === "checkup") render(); };
 }
-try { const t = localStorage.getItem("soe-theme"); if (t) document.documentElement.dataset.theme = t; } catch {}
 $("#btnLang").onclick = async () => {  // English <-> Polish: static texts, every view and the server's texts
   LANG = LANG === "pl" ? "en" : "pl";
   try { localStorage.setItem("soe-lang", LANG); } catch {}

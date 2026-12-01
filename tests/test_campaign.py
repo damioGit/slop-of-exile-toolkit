@@ -15,7 +15,7 @@ def test_parse_lines():
     kinds = [e["kind"] if e else None for e in evs]
     assert kinds == ["area", "scene", "level", "area", "area", "whisper", "joined"]
     assert evs[0]["id"] == "G1_1" and evs[0]["level"] == 1
-    assert evs[2] == {"kind": "level", "ts": evs[2]["ts"], "name": "Tester", "cls": "Huntress", "level": 2}
+    assert evs[2] == {"kind": "level", "ts": evs[2]["ts"], "tick": 3, "name": "Tester", "cls": "Huntress", "level": 2}
     assert evs[5]["direction"] == "from" and evs[5]["who"] == "Buyer"
     assert logwatch.parse_line("2026/11/29 10:00:01 2 a [INFO Client 1] [SCENE] Set Source [(null)]") is None
 
@@ -51,3 +51,27 @@ def test_finish_sets_pb(tmp_path):
     tr.on_event({"kind": "area", "id": r.finish_zone, "level": 65, "ts": 50_000.0 + 3600 * 6})
     assert tr.saved["pb"]["finish"] == 3600 * 5  # slower run keeps the old PB
     assert campaign.fmt_time(3725) == "1:02:05"
+
+
+def test_times_use_the_millisecond_counter(tmp_path):
+    def area(zone, level, date, tick):
+        return f'2026/11/29 {date} {tick} a [DEBUG Client 1] Generating level {level} area "{zone}" with seed 1'
+
+    r = campaign.route()
+    lines = [area("G1_1", 1, "10:00:00", 5_000_990), area("G1_2", 2, "10:08:00", 5_480_240),
+             area(r.finish_zone, 65, "15:00:01", 5_000_990 + 18_000_123)]
+    for _ in range(2):  # read again after a restart: the same run, the same times, kept once
+        tr = campaign.Tracker(tmp_path / "c.json")
+        w = logwatch.LogWatcher(tmp_path / "none.txt")
+        w.subscribe(tr.on_event)
+        w.feed("\n".join(lines))
+        assert tr.saved["run"]["splits"]["g1_2"] == 479.25 and tr.saved["run"]["finish"] == 18_000.123
+        assert len(tr.saved["runs"]) == 1
+
+    # Windows restarted in the middle: the counter starts again, so the dates count
+    tr = campaign.Tracker(tmp_path / "d.json")
+    w = logwatch.LogWatcher(tmp_path / "none.txt")
+    w.subscribe(tr.on_event)
+    w.feed("\n".join([lines[0], area("G1_2", 2, "10:08:00", 900)]))
+    assert tr.saved["run"]["splits"]["g1_2"] == 480
+    assert logwatch.parse_line(lines[0].replace("5000990 ", ""))["tick"] is None

@@ -62,6 +62,7 @@ body { font: 13px/1.35 var(--sans); color: var(--text); user-select: none; }
 .settings button { background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: 4px; padding: 4px 10px; cursor: pointer; font: inherit; }
 </style>
 <link rel="stylesheet" href="/static/soe.css?v=2">
+<script src="/static/look.js"></script>
 </head>
 <body>
 <div class="box" id="box">
@@ -104,18 +105,21 @@ let S = null, fetchedAt = 0, lastKey = "";
 const FULL = new URLSearchParams(location.search).has("full");
 if (FULL) {  // a page of the main window, not an overlay: it follows the light theme
   document.documentElement.classList.replace("float", "full");
-  try { const th = localStorage.getItem("soe-theme"); if (th) document.documentElement.dataset.theme = th; } catch (e) {}
+  window.SOE_LOOK.apply();
 }
 
-function fmt(sec) {
+// hundredths only where the log's millisecond counter was used (otherwise the times are whole seconds)
+const exact = sec => sec == null || Number.isInteger(sec) ? "" : "." + String(Math.floor(sec * 100) % 100).padStart(2, "0");
+function fmt(sec, cs) {
   if (sec == null) return "–";
+  const tail = cs ? exact(Math.max(0, sec)) : "";
   sec = Math.max(0, Math.floor(sec));
   const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), s = sec % 60;
-  return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(s).padStart(2, "0");
+  return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(s).padStart(2, "0") + tail;
 }
 function delta(d) {
   if (d == null) return "";
-  return Math.abs(d) < 1 ? `<span>±0:00</span>` : `<span class="${d > 0 ? "slower" : "faster"}">${d > 0 ? "+" : "−"}${fmt(Math.abs(d))}</span>`;
+  return Math.abs(d) < (Number.isInteger(d) ? 1 : 0.01) ? `<span>±0:00</span>` : `<span class="${d > 0 ? "slower" : "faster"}">${d > 0 ? "+" : "−"}${fmt(Math.abs(d), true)}</span>`;
 }
 
 function stepHtml(s) {
@@ -142,7 +146,7 @@ function render() {
   if (S.next.length) h += `<div class="sec">${S.steps.length ? T("Next", "Dalej") : T("Continue with", "Kontynuuj")}</div><div class="next">${S.next.map(stepHtml).join("")}</div>`;
   if (!h) h = `<div class="empty">${z.in_route === false && z.id ? T("Not a campaign zone: the guide shows steps in acts and interludes. The speedrun timer starts with a new character.", "To nie jest strefa kampanii: przewodnik pokazuje kroki w aktach i interludiach. Timer speedrunu startuje z nową postacią.") : T("Enter a campaign zone.", "Wejdź do strefy kampanii.")}</div>`;
   if (S.timer && S.timer.acts.length) h += `<div class="sec">${T("Acts", "Akty")}</div><div class="acts">` +
-    S.timer.acts.map(a => `<div><span>${esc(a.name)}</span><span>${fmt(a.at)} ${delta(a.delta)}</span></div>`).join("") + `</div>`;
+    S.timer.acts.map(a => `<div><span>${esc(a.name)}</span><span>${fmt(a.at, true)} ${delta(a.delta)}</span></div>`).join("") + `</div>`;
   $("body").innerHTML = h;
   const me = S.character ? `${S.character.name} · ${T("level", "poziom")} ${S.character.level} · ` : "";
   $("prog").textContent = me + `${T("step", "krok")} ${S.progress.step + 1}/${S.progress.of}`;
@@ -154,7 +158,7 @@ function tick() {
   if (!S || !S.timer) { $("timer").innerHTML = ""; return; }
   const tm = S.timer;
   const el = tm.finished ? tm.elapsed : tm.elapsed + (Date.now() - fetchedAt) / 1000;
-  $("timer").innerHTML = `${fmt(el)}${tm.pb ? `<small>${tm.is_pb ? "PB" : T("vs", "vs")} ${fmt(tm.pb)}</small>` : ""}`;
+  $("timer").innerHTML = `${fmt(el, tm.finished)}${tm.pb ? `<small>${tm.is_pb ? "PB" : T("vs", "vs")} ${fmt(tm.pb, true)}</small>` : ""}`;
 }
 
 let confirmDel = null, lastFinish;
@@ -164,8 +168,8 @@ async function loadRuns(url, body) {
   const runs = (await r.json()).runs || [];
   $("runs").innerHTML = runs.length ? `<table>${runs.map(x => `<tr>
     <td>${esc(new Date(x.start * 1000).toLocaleDateString())}<div class="sp">${esc([x.character, x.cls].filter(Boolean).join(" · "))}</div></td>
-    <td><b>${fmt(x.finish)}</b> ${delta(x.delta)}${x.best ? ` <span class="sp">PB</span>` : ""}
-      <details><summary class="sp">${T("Acts", "Akty")}</summary>${x.acts.map(a => `<div class="sp">${esc(a.name)}: ${fmt(a.at)} ${delta(a.delta)}</div>`).join("")}</details></td>
+    <td><b>${fmt(x.finish, true)}</b> ${delta(x.delta)}${x.best ? ` <span class="sp">PB</span>` : ""}
+      <details><summary class="sp">${T("Acts", "Akty")}</summary>${x.acts.map(a => `<div class="sp">${esc(a.name)}: ${fmt(a.at, true)} ${delta(a.delta)}</div>`).join("")}</details></td>
     <td style="text-align:right">${x.compared ? `<span class="sp">${T("compared with", "porównanie z tym")}</span>` : `<button data-cmp="${x.start}">${T("Compare", "Porównaj")}</button>`}
       <button data-del="${x.start}">${confirmDel === x.start ? T("Really remove?", "Na pewno usunąć?") : T("Remove", "Usuń")}</button></td></tr>`).join("")}</table>` :
     `<div class="act">${T("No finished runs yet. A run ends in the endgame town.", "Jeszcze brak ukończonych runów. Run kończy się w mieście endgame'u.")}</div>`;

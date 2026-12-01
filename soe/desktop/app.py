@@ -16,6 +16,8 @@ from __future__ import annotations
 import ctypes
 import json
 import os
+import subprocess
+import sys
 import threading
 import time
 import urllib.request
@@ -139,6 +141,25 @@ def copy_item(advanced: bool = True, timeout: float = 0.5) -> str | None:
     return text
 
 
+def let_clicks_through(title: str, on: bool) -> bool:
+    """Clicks on our window with this title go to the game below it (or not any more). Only ever our own window."""
+    if not user32:
+        return False
+    hwnd = user32.FindWindowW(None, title)
+    pid = wintypes.DWORD()
+    if not hwnd or not user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid)) or pid.value != os.getpid():
+        return False
+    GWL_EXSTYLE, LAYERED, TRANSPARENT = -20, 0x80000, 0x20
+    style = user32.GetWindowLongW(hwnd, GWL_EXSTYLE)
+    if on:
+        user32.SetWindowLongW(hwnd, GWL_EXSTYLE, style | LAYERED | TRANSPARENT)
+        user32.SetLayeredWindowAttributes(hwnd, 0, 215, 2)  # a little see-through, so it shows that it is locked
+    else:
+        user32.SetLayeredWindowAttributes(hwnd, 0, 255, 2)
+        user32.SetWindowLongW(hwnd, GWL_EXSTYLE, style & ~(LAYERED | TRANSPARENT))
+    return True
+
+
 def game_window():
     if not user32:
         return None
@@ -247,6 +268,8 @@ PANELS = {
     "stash": (("Stash value", "Wartość skrytki"), 430, 620, False),
     "economy": (("Economy", "Ekonomia"), 620, 640, True),
     "sheets": (("Cheat sheets", "Ściągi"), 520, 680, True),
+    "classes": (("Classes", "Klasy"), 520, 760, False),
+    "keys": (("Keyboard", "Klawiatura"), 860, 620, True),
 }
 
 
@@ -341,10 +364,12 @@ class Desktop:
         self._price_check_no = 0  # only the latest check may hide the price overlay
         self.visible: set[str] = set()  # transient overlays on screen (price, patterns, wheel)
         self.panels_shown: set[str] = set()
+        self.notes_locked = False  # clicks go through the notes to the game
         self.api = Api(self)
         self._busy = threading.Lock()
         self._own_copy = 0.0  # when the price check last pressed Ctrl+C itself
         self._panel_lock = threading.Lock()
+        self._draw: subprocess.Popen | None = None
 
     def show_hub(self):
         hub = self.windows.get("hub")
@@ -464,6 +489,9 @@ class Desktop:
             if not getattr(self, "notes_shown", False):
                 self.toggle_notes()
             return
+        if name == "draw":
+            self.toggle_draw(force=True)
+            return
         if name in PANELS:
             if name not in self.panels_shown:
                 self.toggle_panel(name, force=True)
@@ -498,6 +526,28 @@ class Desktop:
         if in_game:
             focus_game()
 
+    def toggle_draw(self, force: bool = False):
+        """Drawing over the game is a program of its own (soe/desktop/draw.py); the key starts and ends it."""
+        with self._panel_lock:
+            p = self._draw
+            if p and p.poll() is None:
+                p.terminate()
+                return
+            in_game = game_in_front()
+            if self.cfg.get("only_in_game") and not (in_game or force):
+                return
+            from soe.pipeline.autoupdate import settings
+
+            self._draw = p = subprocess.Popen([sys.executable, "-m", "soe.desktop.draw", settings().get("lang") or "en"],
+                                              cwd=str(ROOT), creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+
+        def back():
+            p.wait()
+            if in_game or force:
+                focus_game()
+
+        threading.Thread(target=back, daemon=True).start()
+
     def player_copied(self):
         """The player pressed Ctrl+C: with the stash list open over the game, read the clipboard once and add the
         item; with the quick price switched on, show its price. Otherwise nothing is read, and the price check's own
@@ -524,7 +574,19 @@ class Desktop:
 
         threading.Thread(target=read, daemon=True).start()
 
+    def toggle_notes_lock(self):
+        """Clicks on the notes reach the game, until the same key again (the notes cannot be clicked meanwhile)."""
+        if not getattr(self, "notes_shown", False) or (self.cfg.get("only_in_game") and not game_in_front()
+                                                       and not self.notes_locked):
+            return
+        want = not self.notes_locked
+        if let_clicks_through(t("Notes", "Notatki"), want):
+            self.notes_locked = want
+
     def toggle_notes(self):
+        if self.notes_locked:  # never bring back notes that cannot be clicked
+            let_clicks_through(t("Notes", "Notatki"), False)
+            self.notes_locked = False
         self.notes_shown = not getattr(self, "notes_shown", False)
         self._show("notes") if self.notes_shown else self.windows["notes"].hide()
 
@@ -574,9 +636,13 @@ class Desktop:
                 keyboard.add_hotkey(key, lambda n=slot: threading.Thread(target=self.regex, args=(int(n),), daemon=True).start())
         if self.cfg.get("regex_overlay"):
             keyboard.add_hotkey(self.cfg["regex_overlay"], lambda: threading.Thread(target=self.toggle_regex_overlay, daemon=True).start())
+        if self.cfg.get("notes_lock"):
+            keyboard.add_hotkey(self.cfg["notes_lock"], lambda: threading.Thread(target=self.toggle_notes_lock, daemon=True).start())
         if self.cfg.get("notes_overlay"):
             keyboard.add_hotkey(self.cfg["notes_overlay"], lambda: threading.Thread(target=self.toggle_notes, daemon=True).start())
         for name, key in (self.cfg.get("panels") or {}).items():
+            if key and name == "draw":
+                keyboard.add_hotkey(key, lambda: threading.Thread(target=self.toggle_draw, daemon=True).start())
             if key and name in PANELS:
                 keyboard.add_hotkey(key, lambda n=name: threading.Thread(target=self.toggle_panel, args=(n,), daemon=True).start())
         keyboard.add_hotkey("ctrl+c", self.player_copied)
@@ -615,7 +681,12 @@ class Desktop:
         self.windows["wheel"] = webview.create_window(
             t("Actions", "Akcje"), self.url + "/overlay/wheel", width=WHEEL_W, height=WHEEL_H, frameless=True,
             on_top=True, hidden=True, easy_drag=False, js_api=self.api, focus=False, background_color="#111716")
-        self.windows["hub"].events.closed += lambda: os._exit(0)
+
+        def closed():
+            if self._draw and self._draw.poll() is None:
+                self._draw.terminate()  # never leave the drawing over the screen
+            os._exit(0)
+        self.windows["hub"].events.closed += closed
 
         def after_start():
             try:

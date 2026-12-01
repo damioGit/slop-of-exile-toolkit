@@ -12,6 +12,7 @@ Wszystko działa na Twoim komputerze. Bez konta, bez logowania, nic płatnego. U
 | Shift+Spacja | lista zapisanych wzorców |
 | F6 | przewodnik po kampanii i timer speedrunu |
 | F7 | notatki i tablica do rysowania |
+| Shift+F7, Ctrl+F7 | rysowanie na ekranie gry; klikanie przez notatki |
 | F8 | wartość skrytki: gdy jest otwarta, Ctrl+C na itemie go dodaje |
 | F9 | ekonomia |
 | F10 | ściągi: Expedition i Sekhemas |

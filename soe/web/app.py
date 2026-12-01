@@ -627,7 +627,8 @@ OVERLAYS = {"price": "overlay-price.html", "regex": "regex.html", "campaign": "o
             "settings": "settings.html", "sim": "simulator.html", "economy": "economy.html",
             "filter": "lootfilter.html", "upgrade": "quickupgrade.html", "instill": "instill.html",
             "well": "wellofsouls.html", "notes": "notes.html", "wheel": "wheel.html", "guides": "guides.html",
-            "links": "links.html", "stash": "stash.html", "atlas": "atlas.html", "sheets": "sheets.html"}
+            "links": "links.html", "stash": "stash.html", "atlas": "atlas.html", "sheets": "sheets.html",
+            "classes": "classes.html", "keys": "keys.html"}
 
 
 @app.get("/favicon.ico", include_in_schema=False)
@@ -926,6 +927,73 @@ def buildfile_load(payload: dict = Body(...)):
     return r if isinstance(r, JSONResponse) else _saved(r)
 
 
+@app.get("/api/desktop/keys")
+def desktop_keys():
+    """Every hotkey with what it does, for the keyboard page."""
+    from soe.desktop import config
+    return {"keys": config.describe_keys(config.load_settings())}
+
+
+@app.get("/api/ascendancies")
+def ascendancies():
+    """Classes and ascendancies in the knowledge base (the class names come with GGG's tree data)."""
+    from soe import buildfile
+    from soe.kb import gametrees
+    try:
+        return {"classes": buildfile.classes()}
+    except gametrees.NoData:
+        rows = session.kb._rows("SELECT DISTINCT ascendancy FROM nodes WHERE ascendancy IS NOT NULL ORDER BY ascendancy")
+        return {"classes": [{"class": t("All", "Wszystkie"), "ascendancies": [r["ascendancy"] for r in rows]}]}
+
+
+@app.get("/api/ascendancy")
+def ascendancy(name: str):
+    rows = session.kb._rows("SELECT name, type, stats FROM nodes WHERE ascendancy = ? ORDER BY type DESC, name", (name,))
+    out: dict[tuple, dict] = {}
+    for r in rows:
+        stats = r["stats"] if isinstance(r["stats"], list) else []
+        if stats and r["type"] not in ("ClassStart", "AscendClassStart"):
+            key = (r["name"], *stats)
+            out.setdefault(key, {"name": r["name"], "stats": stats, "notable": r["type"] == "Notable", "times": 0})["times"] += 1
+    return {"name": name, "nodes": sorted(out.values(), key=lambda n: (not n["notable"], n["name"]))}
+
+
+WALLPAPERS = {b"\x89PNG\r\n\x1a\n": "png", b"\xff\xd8\xff": "jpg", b"RIFF": "webp"}
+
+
+def _wallpaper() -> Path | None:
+    d = Path(os.environ.get("SOE_WALLPAPER_DIR") or Path(__file__).resolve().parents[2] / "data" / "user")
+    return next((d / f"wallpaper.{e}" for e in WALLPAPERS.values() if (d / f"wallpaper.{e}").exists()), None)
+
+
+@app.get("/api/wallpaper")
+def wallpaper():
+    f = _wallpaper()
+    return FileResponse(f, headers={"Cache-Control": "no-cache"}) if f else JSONResponse({"error": "none"}, status_code=404)
+
+
+@app.post("/api/wallpaper")
+async def set_wallpaper(request: Request):
+    """The picture behind the main window (the file itself as the body; nothing = take it away). PNG, JPG or WebP,
+    told by what is in the file, up to 12 MB."""
+    data = b""
+    async for chunk in request.stream():
+        data += chunk
+        if len(data) > 12_000_000:
+            return JSONResponse({"error": t("The picture is too big (12 MB at most).",
+                                            "Obrazek jest za duży (najwyżej 12 MB).")}, status_code=400)
+    ext = next((e for head, e in WALLPAPERS.items() if data.startswith(head) and (e != "webp" or data[8:12] == b"WEBP")), None)
+    if data and not ext:
+        return JSONResponse({"error": t("Pick a PNG, JPG or WebP picture.", "Wybierz obrazek PNG, JPG albo WebP.")}, status_code=400)
+    while (old := _wallpaper()) is not None:
+        old.unlink()
+    if data:
+        d = Path(os.environ.get("SOE_WALLPAPER_DIR") or Path(__file__).resolve().parents[2] / "data" / "user")
+        d.mkdir(parents=True, exist_ok=True)
+        (d / f"wallpaper.{ext}").write_bytes(data)
+    return {"set": bool(data)}
+
+
 def _stash(fn):
     from soe.prices import default_prices
     try:
@@ -954,7 +1022,8 @@ def stash_change(action: str, payload: dict = Body(default={})):
 def desktop_settings():
     from soe.desktop import config
     return {"settings": config.load_settings(),
-            "commands": [{"command": c, "label": t(en, pl)} for c, en, pl in config.CHAT_COMMANDS]}
+            "commands": [{"command": c, "label": t(en, pl)} for c, en, pl in config.CHAT_COMMANDS],
+            "overlays": [{"id": i, "label": t(en, pl)} for i, en, pl in config.WHEEL_OVERLAYS]}
 
 
 @app.post("/api/desktop/settings")
@@ -965,7 +1034,7 @@ def desktop_settings_save(payload: dict = Body(...)):
     new = payload.get("settings") or {}
     bad = []
     keys = [new.get("hotkeys", {}).get("price"), new.get("regex_overlay"), new.get("campaign_overlay"),
-            new.get("notes_overlay"), new.get("wheel_key"),
+            new.get("notes_overlay"), new.get("notes_lock"), new.get("wheel_key"),
             *(new.get("panels") or {}).values(),
             *(new.get("chat") or {}).keys(), *(new.get("regex") or {}).keys()]
     for k in keys:
@@ -977,7 +1046,10 @@ def desktop_settings_save(payload: dict = Body(...)):
         return JSONResponse({"error": t("Unknown keys: ", "Nieznane klawisze: ") + ", ".join(bad) if bad else
                              t("The same key twice: ", "Ten sam klawisz dwa razy: ") + ", ".join(dup)}, status_code=400)
     for k in ("hotkeys", "advanced_copy", "chat", "regex", "regex_overlay", "campaign_overlay", "only_in_game",
-              "notes_overlay", "wheel_key", "wheel", "panels", "copy_preview"):
+              "notes_overlay", "wheel_key", "wheel", "panels", "copy_preview", "notes_lock"):
+        if k == "wheel" and k in new and not config.valid_wheel(new[k]):
+            return JSONResponse({"error": t("The wheel has an action that does not exist.",
+                                            "Na kole jest akcja, która nie istnieje.")}, status_code=400)
         if k in new:
             cfg[k] = new[k]
     config.save_settings(cfg)

@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Classes</title>
+<style>
+* { box-sizing: border-box; }
+body { margin: 0; }
+.wrap { max-width: 1000px; margin: 0 auto; padding: 16px; }
+html.float .wrap { padding: 8px; }
+.sub { color: var(--muted); margin: 0 0 12px; }
+.wheel { position: relative; width: min(100%, 460px); aspect-ratio: 1; margin: 0 auto 12px; }
+.wheel button { position: absolute; transform: translate(-50%, -50%); background: var(--panel-2); color: var(--text);
+  border: 1px solid var(--line-2); border-radius: 3px; padding: 5px 9px; cursor: pointer; font: 400 14px/1.2 var(--display); max-width: 30%; }
+.wheel button.cls { color: var(--gold); border-color: var(--gold); }
+.wheel button.on, .wheel button:hover { color: var(--gold-2); border-color: var(--gold-2); background: var(--panel-3); }
+.wheel button.mid { left: 50%; top: 50%; }
+.node { padding: 7px 0; border-bottom: 1px solid var(--line); }
+.node b { color: var(--gold-2); font-weight: 400; font-family: var(--display); }
+.node div { white-space: pre-line; }
+.muted { color: var(--muted); }
+</style>
+<link rel="stylesheet" href="/static/soe.css?v=2">
+<script src="/static/look.js"></script>
+<script src="/static/float.js"></script>
+</head>
+<body>
+<div class="wrap">
+  <h1 class="has-icon" style="--icon:url('/api/icon?name=Ruby')" data-pl="Klasy">Classes</h1>
+  <p class="sub" data-pl="Kliknij klasę, potem ascendancy, żeby zobaczyć jej pasywki. Dane z Path of Building.">Click a class, then an ascendancy, to see its passives. Data from Path of Building.</p>
+  <div class="wheel" id="wheel"></div>
+  <div class="card" id="out" hidden></div>
+</div>
+<script>
+let LANG = "en";
+try { LANG = localStorage.getItem("soe-lang") || ((navigator.language || "").toLowerCase().startsWith("pl") ? "pl" : "en"); } catch (e) {}
+function T(en, pl) { return LANG === "pl" ? pl : en; }
+if (LANG === "pl") document.querySelectorAll("[data-pl]").forEach(el => { el.textContent = el.dataset.pl; });
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+let classes = [], cls = null, asc = null;
+const at = (i, n, r) => { const a = 2 * Math.PI * i / n - Math.PI / 2; return `left:${50 + r * Math.cos(a)}%;top:${50 + r * Math.sin(a)}%`; };
+function render() {
+  const now = classes.find(c => c.class === cls);
+  $("wheel").innerHTML = (now ? now.ascendancies.map((a, i, l) => `<button style="${at(i, l.length, 30)}" data-asc="${esc(a)}" class="${a === asc ? "on" : ""}">${esc(a)}</button>`)
+    : classes.map((c, i, l) => `<button class="cls" style="${at(i, l.length, 38)}" data-cls="${esc(c.class)}">${esc(c.class)}</button>`)).join("") +
+    `<button class="mid cls" data-mid="1">${now ? "← " + esc(cls) : T("Random", "Losuj")}</button>`;
+}
+async function show() {
+  const want = asc;
+  $("out").hidden = !want;
+  if (!want) return;
+  $("out").innerHTML = "…";
+  const r = await (await fetch("/api/ascendancy?name=" + encodeURIComponent(want))).json();
+  if (want !== asc) return;
+  $("out").innerHTML = `<h3>${esc(want)}</h3>` + (r.nodes.map(n => `<div class="node"><b>${esc(n.name)}</b>${n.times > 1 ? ` <span class="muted">×${n.times}</span>` : ""}<div>${n.stats.map(esc).join("\n")}</div></div>`).join("") ||
+    `<p class="muted">${T("No passives for it in this version of the data.", "Ta wersja danych nie ma jej pasywek.")}</p>`);
+}
+$("wheel").onclick = e => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  if (b.dataset.cls) { cls = b.dataset.cls; asc = null; }
+  else if (b.dataset.asc) asc = b.dataset.asc;
+  else if (cls) { cls = asc = null; }
+  else if (classes.length) {
+    const c = classes[Math.floor(Math.random() * classes.length)];
+    cls = c.class; asc = c.ascendancies[Math.floor(Math.random() * c.ascendancies.length)];
+  }
+  render(); show();
+};
+fetch("/api/ascendancies").then(r => r.json()).then(r => { classes = r.classes; render(); });
+</script>
+</body>
+</html>

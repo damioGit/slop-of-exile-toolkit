@@ -167,3 +167,7 @@ h1.has-icon { display: flex; align-items: center; gap: 14px; --ico: 44px; }
 .floatbar button { background: none; border: 0; color: var(--muted); cursor: pointer; font-size: 14px; padding: 2px 6px; }
 .floatbar button:hover { color: var(--gold-2); }
 html.float h1.has-icon, html.float h1.has-icon + .sub { display: none; }
+
+/* ---- the player's wallpaper, in the main window only; panels stay opaque, so text keeps its contrast */
+html.wallpaper body { background: linear-gradient(color-mix(in srgb, var(--bg) 62%, transparent), color-mix(in srgb, var(--bg) 82%, transparent)) fixed,
+  var(--wallpaper) center / cover fixed no-repeat, var(--bg) !important; }
