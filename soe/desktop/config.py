@@ -21,7 +21,7 @@ DEFAULTS = {
     "notes_overlay": "f7",     # notes and whiteboards over the game
     "notes_lock": "ctrl+f7",   # clicks go through the notes to the game, until the same key again
     # more overlays, each shown and hidden by its key (see PANELS in app.py)
-    "panels": {"stash": "f8", "economy": "f9", "sheets": "f10", "draw": "shift+f7", "classes": "", "keys": ""},
+    "panels": {"stash": "f8", "economy": "f9", "sheets": "f10", "draw": "shift+f7", "scan": "shift+f8", "classes": "", "keys": ""},
     "wheel_key": "ctrl+space",  # the quick action wheel at the cursor
     # wheel actions: chat (a command), regex (a pattern slot), overlay (show one), price_list (the list mode)
     "wheel": [
@@ -62,6 +62,10 @@ WHEEL_OVERLAYS = [("campaign", "Campaign", "Kampania"), ("notes", "Notes", "Nota
                   ("classes", "Classes", "Klasy"), ("keys", "Keyboard", "Klawiatura")]
 
 
+# overlays with a key but no place on the wheel (a scan needs the game in front, not the wheel)
+OTHER_OVERLAYS = [("scan", "Prices on screen", "Ceny z ekranu")]
+
+
 def valid_wheel(items) -> bool:
     """At most 12 entries, each one action: a chat command, a pattern slot or an overlay."""
     if not isinstance(items, list) or len(items) > 12:
@@ -79,7 +83,7 @@ def valid_wheel(items) -> bool:
 
 
 def describe_keys(cfg: dict) -> list[dict]:
-    names = {o[0]: t(o[1], o[2]) for o in WHEEL_OVERLAYS}
+    names = {o[0]: t(o[1], o[2]) for o in WHEEL_OVERLAYS + OTHER_OVERLAYS}
     out = [(cfg.get("hotkeys", {}).get("price"), t("Price check", "Wycena")),
            (cfg.get("regex_overlay"), names["regex"]), (cfg.get("campaign_overlay"), names["campaign"]),
            (cfg.get("notes_overlay"), names["notes"]),

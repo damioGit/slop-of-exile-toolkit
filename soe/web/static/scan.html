@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prices on screen</title>
+<style>
+* { box-sizing: border-box; }
+body { margin: 0; }
+.wrap { max-width: 700px; margin: 0 auto; padding: 16px; }
+html.float .wrap { padding: 8px; }
+.sub { color: var(--muted); margin: 0 0 12px; }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+td { padding: 5px 4px; border-bottom: 1px solid var(--line); vertical-align: top; }
+td.n { text-align: right; white-space: nowrap; color: var(--gold-2); }
+.nm { display: flex; align-items: center; gap: 8px; }
+.muted { color: var(--muted); font-size: 12px; }
+.warn { color: var(--warn); font-size: 12px; }
+.err { color: var(--bad); }
+</style>
+<link rel="stylesheet" href="/static/soe.css?v=2">
+<script src="/static/look.js"></script>
+<script src="/static/float.js"></script>
+</head>
+<body>
+<div class="wrap">
+  <h1 class="has-icon" style="--icon:url('/api/icon?name=Divine%20Orb')" data-pl="Ceny z ekranu">Prices on screen</h1>
+  <p class="sub" id="how"></p>
+  <div class="card" id="out" aria-live="polite"></div>
+</div>
+<script>
+(() => {
+let LANG = "en";
+try { LANG = localStorage.getItem("soe-lang") || ((navigator.language || "").toLowerCase().startsWith("pl") ? "pl" : "en"); } catch (e) {}
+function T(en, pl) { return LANG === "pl" ? pl : en; }
+if (LANG === "pl") document.querySelectorAll("[data-pl]").forEach(el => { el.textContent = el.dataset.pl; });
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+const HOW = T("In game, press Shift+F8 when item names are on the screen: rune rewards, drops, lists. The toolkit reads the game's window once, on this computer, and shows the names that have a price. The game must be in English and in windowed (borderless) mode. Icons without names cannot be read.",
+  "W grze wciśnij Shift+F8, gdy na ekranie widać nazwy itemów: nagrody z run, dropy, listy. Toolkit raz odczyta okno gry na Twoim komputerze i pokaże nazwy, które mają cenę. Gra musi być po angielsku i w oknie (najlepiej bez ramek). Ikon bez nazw nie da się odczytać.");
+$("how").textContent = HOW;
+$("out").innerHTML = `<p class="muted">${T("No scan yet.", "Jeszcze nic nie zeskanowano.")}</p>`;
+const ERR = {
+  no_english: T("Windows has no English text recognition. Add English in Windows: Settings → Time & language → Language & region (with the optional “Optical character recognition” feature).",
+    "Windows nie ma rozpoznawania angielskiego tekstu. Dodaj angielski w Windows: Ustawienia → Czas i język → Język i region (z opcjonalną funkcją „Optyczne rozpoznawanie znaków”)."),
+  no_picture: T("The game's window could not be read. Use windowed or borderless mode.", "Nie udało się odczytać okna gry. Użyj trybu okna albo okna bez ramek."),
+  failed: T("Windows could not read the text. Try again.", "Windows nie odczytał tekstu. Spróbuj jeszcze raz."),
+};
+let no = 0;
+// called by the desktop app
+window.scanWait = () => { no++; $("out").innerHTML = `<p class="muted">${T("Reading the screen…", "Odczytuję ekran…")}</p>`; };
+window.scanError = kind => { no++; $("out").innerHTML = `<p class="err">${esc(ERR[kind] || ERR.failed)}</p>`; };
+window.scanLines = async lines => {
+  const mine = ++no;
+  let r;
+  try {
+    const res = await fetch("/api/scan", {method: "POST", headers: {"Content-Type": "application/json", "X-SOE-Lang": LANG}, body: JSON.stringify({lines})});
+    r = await res.json();
+    if (!res.ok) throw new Error(r.error || res.status);
+  } catch (e) { if (mine === no) $("out").innerHTML = `<p class="err">${esc(e.message)}</p>`; return; }
+  if (mine !== no) return;
+  if (!r.items.length) {
+    $("out").innerHTML = `<p>${T("No item names with a price were found.", "Nie znaleziono nazw itemów z ceną.")}</p><p class="muted">${T("Lines of text read", "Odczytane linie tekstu")}: ${r.lines}</p>`;
+    return;
+  }
+  $("out").innerHTML = `<table>${r.items.map(i => `<tr><td><span class="nm"><span class="ico"><img alt="" src="/api/icon?name=${encodeURIComponent(i.name)}" onerror="this.remove()"></span>
+      <span>${esc(i.name)}${i.qty > 1 ? ` ×${i.qty}` : ""}${i.exact ? "" : `<div class="warn">${T("Read as", "Odczytano jako")}: ${esc(i.seen)}</div>`}
+      ${/\d/.test(i.name) ? `<div class="warn">${T("Check the number: one digit changes the price.", "Sprawdź liczbę: jedna cyfra zmienia cenę.")}</div>` : ""}</span></span></td>
+    <td class="n"><b>${esc(i.text)}</b>${i.qty > 1 ? `<div class="muted">× ${esc(i.each)}</div>` : ""}</td></tr>`).join("")}</table>
+    <p class="muted">${esc(r.league)} · ${T("together", "razem")} ${esc(r.total)}</p>`;
+};
+})();
+</script>
+</body>
+</html>

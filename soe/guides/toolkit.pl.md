@@ -14,6 +14,7 @@ Wszystko działa na Twoim komputerze. Bez konta, bez logowania, nic płatnego. U
 | F7 | notatki i tablica do rysowania |
 | Shift+F7, Ctrl+F7 | rysowanie na ekranie gry; klikanie przez notatki |
 | F8 | wartość skrytki: gdy jest otwarta, Ctrl+C na itemie go dodaje |
+| Shift+F8 | ceny nazw itemów widocznych na ekranie (jeden odczyt na naciśnięcie) |
 | F9 | ekonomia |
 | F10 | ściągi: Expedition i Sekhemas |
 | Ctrl+Spacja | koło szybkich akcji |

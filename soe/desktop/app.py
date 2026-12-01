@@ -268,6 +268,7 @@ PANELS = {
     "stash": (("Stash value", "Wartość skrytki"), 430, 620, False),
     "economy": (("Economy", "Ekonomia"), 620, 640, True),
     "sheets": (("Cheat sheets", "Ściągi"), 520, 680, True),
+    "scan": (("Prices on screen", "Ceny z ekranu"), 430, 520, False),
     "classes": (("Classes", "Klasy"), 520, 760, False),
     "keys": (("Keyboard", "Klawiatura"), 860, 620, True),
 }
@@ -369,6 +370,7 @@ class Desktop:
         self._busy = threading.Lock()
         self._own_copy = 0.0  # when the price check last pressed Ctrl+C itself
         self._panel_lock = threading.Lock()
+        self._scanning = threading.Lock()  # one picture at a time
         self._draw: subprocess.Popen | None = None
 
     def show_hub(self):
@@ -526,6 +528,34 @@ class Desktop:
         if in_game:
             focus_game()
 
+    def scan(self):
+        """One key press: one picture of the game's window, its text read by Windows, the prices of the item names
+        in it. Nothing is clicked, and nothing is read without the key."""
+        if not game_in_front() or not self._scanning.acquire(blocking=False):
+            return
+        try:
+            from soe.desktop import ocr
+
+            try:
+                image = ocr.picture(game_window())  # before our own window covers the names
+            except ocr.OcrError as e:
+                image, error = None, e.kind
+            if "scan" not in self.panels_shown:
+                self.toggle_panel("scan")
+            w = self.windows.get("scan")
+            if w is None or not w.events.loaded.wait(10):
+                return
+            if image is None:
+                w.evaluate_js(f"window.scanError({json.dumps(error)})")
+                return
+            w.evaluate_js("window.scanWait()")
+            try:
+                w.evaluate_js(f"window.scanLines({json.dumps(ocr.read(image))})")
+            except ocr.OcrError as e:
+                w.evaluate_js(f"window.scanError({json.dumps(e.kind)})")
+        finally:
+            self._scanning.release()
+
     def toggle_draw(self, force: bool = False):
         """Drawing over the game is a program of its own (soe/desktop/draw.py); the key starts and ends it."""
         with self._panel_lock:
@@ -641,6 +671,9 @@ class Desktop:
         if self.cfg.get("notes_overlay"):
             keyboard.add_hotkey(self.cfg["notes_overlay"], lambda: threading.Thread(target=self.toggle_notes, daemon=True).start())
         for name, key in (self.cfg.get("panels") or {}).items():
+            if key and name == "scan":  # its key scans; the window has its own close button
+                keyboard.add_hotkey(key, lambda: threading.Thread(target=self.scan, daemon=True).start())
+                continue
             if key and name == "draw":
                 keyboard.add_hotkey(key, lambda: threading.Thread(target=self.toggle_draw, daemon=True).start())
             if key and name in PANELS:

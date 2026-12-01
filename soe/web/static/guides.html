@@ -87,7 +87,7 @@ async function show(id) {
   window.scrollTo({top: 0});
 }
 api("/api/guides").then(r => {
-  const GI = {toolkit: "Scroll of Wisdom", "league-start": "Expedition Logbook", crafting: "Exalted Orb", desecration: "Preserved Jawbone",
+  const GI = {toolkit: "Scroll of Wisdom", worth: "Divine Orb", planning: "Simulacrum", "league-start": "Expedition Logbook", crafting: "Exalted Orb", desecration: "Preserved Jawbone",
               instilling: "Concentrated Liquid Isolation", "loot-filter": "Orb of Annulment", links: "Orb of Transmutation"};
   $("nav").innerHTML = r.guides.map(g => `<button data-g="${esc(g.id)}">${GI[g.id] ? `<span class="ico"><img src="/api/icon?name=${encodeURIComponent(GI[g.id])}" alt=""></span>` : ""}${esc(g.title)}</button>`).join("");
   $("nav").onclick = e => { const b = e.target.closest("[data-g]"); if (b) show(b.dataset.g); };

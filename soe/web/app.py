@@ -628,7 +628,7 @@ OVERLAYS = {"price": "overlay-price.html", "regex": "regex.html", "campaign": "o
             "filter": "lootfilter.html", "upgrade": "quickupgrade.html", "instill": "instill.html",
             "well": "wellofsouls.html", "notes": "notes.html", "wheel": "wheel.html", "guides": "guides.html",
             "links": "links.html", "stash": "stash.html", "atlas": "atlas.html", "sheets": "sheets.html",
-            "classes": "classes.html", "keys": "keys.html"}
+            "classes": "classes.html", "keys": "keys.html", "scan": "scan.html"}
 
 
 @app.get("/favicon.ico", include_in_schema=False)
@@ -925,6 +925,17 @@ def buildfile_load(payload: dict = Body(...)):
     from soe import buildfile
     r = _buildfile(buildfile.load, str(payload.get("text") or ""))
     return r if isinstance(r, JSONResponse) else _saved(r)
+
+
+@app.post("/api/scan")
+def scan_prices(payload: dict = Body(...)):
+    """Prices of the item names in recognised text (the desktop app's screen scan)."""
+    from soe import scan
+    from soe.prices import default_prices
+    lines = payload.get("lines")
+    if not isinstance(lines, list):
+        return JSONResponse({"error": "lines must be a list"}, status_code=400)
+    return scan.find(lines, default_prices())
 
 
 @app.get("/api/desktop/keys")

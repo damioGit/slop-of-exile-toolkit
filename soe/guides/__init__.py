@@ -4,7 +4,7 @@ from __future__ import annotations
 from pathlib import Path
 
 DIR = Path(__file__).parent
-ORDER = ["toolkit", "league-start", "crafting", "desecration", "instilling", "loot-filter", "links"]
+ORDER = ["toolkit", "league-start", "worth", "planning", "crafting", "desecration", "instilling", "loot-filter", "links"]
 
 
 def _file(gid: str, lang: str) -> Path | None:

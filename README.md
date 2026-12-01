@@ -35,6 +35,7 @@ never read from memory: the toolkit uses the clipboard (Ctrl+C on an item) and t
 | F7 | notes and drawing boards |
 | Shift+F7, Ctrl+F7 | draw over the game; let clicks go through the notes |
 | F8 | stash value: while it is open, Ctrl+C on an item adds it |
+| Shift+F8 | prices of the item names on the screen (one reading per press) |
 | F9 | economy |
 | F10 | cheat sheets: Expedition and Sekhemas |
 | Ctrl+Space | quick action wheel (hideout, patterns, overlays, invite last...) |
