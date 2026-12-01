@@ -153,7 +153,8 @@ span.ico, .has-icon::before {
   border: 1px solid #3b4842; border-radius: 2px;
   box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .7), inset 0 0 8px rgba(0, 0, 0, .85);
 }
-span.ico img { width: 88%; height: 88%; object-fit: contain; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .7)); }
+span.ico { grid-template: 100% / 100%; overflow: hidden; }  /* a fixed row, or tall art (spears, bows) grows out of the cell */
+span.ico img { width: 88%; height: 88%; min-height: 0; object-fit: contain; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .7)); }
 .has-icon::before { content: ""; background: var(--icon) center / 84% no-repeat,
   radial-gradient(circle at 50% 38%, rgba(84, 104, 168, .24), transparent 70%), #0a0f0e; }
 h1.has-icon { display: flex; align-items: center; gap: 14px; --ico: 44px; }

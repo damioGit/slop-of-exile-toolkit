@@ -98,6 +98,28 @@ def weapon_dps(item: dict) -> tuple[float, float]:
     return round(phys * aps, 1), round(ele * aps, 1)
 
 
+def at_max_quality(item: dict, top: int = 20) -> list[dict]:
+    """What a weapon's physical DPS or an armour's defences become at 20% quality: [{"name", "now", "then"}]. Quality
+    is a "more" multiplier on them, so the value grows by (100 + 20) / (100 + now). Nothing for a corrupted item
+    (its quality cannot change) or one that already has it."""
+    q = item.get("quality") or 0
+    if item.get("corrupted") or item.get("unidentified") or q >= top:
+        return []
+    props = item.get("props") or {}
+    k = (100 + top) / (100 + q)
+    pdps = weapon_dps(item)[0]
+    if pdps:
+        edps = weapon_dps(item)[1]
+        rows = [(_t("Physical DPS", "Fizyczne DPS"), pdps, pdps * k)]
+        if edps:
+            rows.append((_t("Total DPS", "Łączne DPS"), pdps + edps, pdps * k + edps))
+    else:
+        rows = [(label, v, v * k) for key, label in (
+            ("Armour", _t("Armour", "Pancerz")), ("Evasion Rating", _t("Evasion", "Unik")),
+            ("Energy Shield", "Energy Shield")) if (v := _range_avg(props.get(key, "")))]
+    return [{"name": n, "now": round(a), "then": round(b)} for n, a, b in rows]
+
+
 def search_rows(item: dict) -> tuple[list[dict], list[str]]:
     """Everything the item can be searched by, as rows the player can switch: {"id", "text", "source", "value",
     "min", "on"}; and the mods the trade site does not know. Weapon DPS are rows too ("pdps", "edps"); the damage
@@ -351,9 +373,10 @@ def build_impact(item: dict, session) -> dict | None:
     return best
 
 
-def check(text: str, session=None, prices=None, use_trade: bool = True, lock=None, search: dict | None = None) -> dict:
+def check(text: str, session=None, prices=None, use_trade: bool = True, lock=None, search: dict | None = None,
+          keep: bool = True) -> dict:
     """Price (and build impact) for one copied item. `search` = the player's own filters (see `apply_search`):
-    then the price always comes from the trade site."""
+    then the price always comes from the trade site. keep=False: a quick look that stays out of the history."""
     from soe.prices import default_prices
 
     item = parse(text)
@@ -380,9 +403,12 @@ def check(text: str, session=None, prices=None, use_trade: bool = True, lock=Non
             except trade.TradeError as e:
                 price = {"source": "trade", "error": str(e)}
         if price is None:
-            price = {"source": None, "note": _t("No price: poe.ninja does not list it and it is not gear.",
-                                                "Brak ceny: poe.ninja tego nie wycenia, a to nie jest ekwipunek.")}
-        if not price.get("error"):
+            price = {"source": None, "note": _t("No saved price. The full price check searches for it on trade.",
+                                                "Brak zapisanej ceny. Pełna wycena poszuka go na trade.")
+                     if item["rarity"] in GEAR and not use_trade else
+                     _t("No price: no price source lists it and it is not gear.",
+                        "Brak ceny: żadne źródło cen tego nie ma, a to nie jest ekwipunek.")}
+        if not price.get("error") and price.get("source"):
             _CACHE[key] = (time.time(), price)
     if lock is not None:
         with lock:
@@ -413,12 +439,15 @@ def check(text: str, session=None, prices=None, use_trade: bool = True, lock=Non
         except trade.TradeError:
             pass  # the list of stats could not be fetched
     res = {"item": item, "price": price, "build": impact, "checked_at": int(time.time()), "raw": text,
-           "options": opts, "rolls": rolls}
+           "options": opts, "rolls": rolls, "search": search, "max_quality": at_max_quality(item),
+           "rates": {k: prices.rates.get(k) for k in ("exalted", "chaos")}}
+    if not keep:
+        return res
     # the same item again moves to the top instead of filling the history
     HISTORY[:] = [h for h in HISTORY if h["raw"] != text]
     HISTORY.insert(0, {"name": item["name"], "base": item["base"], "rarity": item["rarity"],
                        "text": price.get("text"), "source": price.get("source"), "at": res["checked_at"],
-                       "divine": price.get("divine"), "raw": text})
+                       "divine": price.get("divine"), "raw": text, "search": search})
     del HISTORY[HISTORY_MAX:]
     return res
 

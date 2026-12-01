@@ -11,6 +11,7 @@ DEFAULTS = {
     "port": 8770,
     "hotkeys": {"price": "ctrl+d"},  # same as Exiled Exchange 2: turn one of them off
     "advanced_copy": False,  # Ctrl+Alt+C (mod tiers, roll ranges); off by default: plain Ctrl+C is the safest in game
+    "copy_preview": False,  # a quick price after the player's own Ctrl+C on an item (no trade search)
     "chat": {"f5": "/hideout"},
     "regex": {"shift+1": 1, "shift+2": 2, "shift+3": 3, "shift+4": 4},  # key -> saved pattern slot
     "regex_overlay": "shift+space",

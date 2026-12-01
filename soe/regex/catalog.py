@@ -44,8 +44,54 @@ WAYSTONE = [
     ("w_magic", "More magic monsters", "Więcej magicznych potworów", r"magic monsters: |magic and rare monsters|number of magic packs", None, "good"),
     ("w_waystones", "More waystones found", "Więcej waystone'ów", r"waystones found", None, "good"),
 ]
-TABLET = []
-RELIC = []
+TABLET = [
+    ("t_rarity", "Item rarity", "Rzadkość itemów", r"^#% increased rarity of items found in map$", None, "good"),
+    ("t_pack", "Pack size", "Wielkość paczek", r"^#% increased pack size in map$", None, "good"),
+    ("t_rare", "More rare monsters", "Więcej rzadkich potworów", r"increased number of rare monsters|^map has #% increased monster rarity", None, "good"),
+    ("t_magic", "More magic monsters", "Więcej magicznych potworów", r"^map has #% increased magic monsters$", None, "good"),
+    ("t_effect", "Monster effectiveness", "Skuteczność potworów", r"^monsters have #% increased effectiveness$", None, "good"),
+    ("t_way", "More waystones", "Więcej waystone'ów", r"waystones (found|dropped)", None, "good"),
+    ("t_gold", "More gold", "Więcej złota", r"increased gold found in map", None, "good"),
+    ("t_exp", "More experience", "Więcej doświadczenia", r"^#% increased experience gain in map$", None, "good"),
+    ("t_boss", "Better map bosses", "Lepsi bossowie map", r"map bosses", None, "good"),
+    ("t_breach", "Breach", "Breach", r"breach|hiveblood|wombgift", None, "mechanic"),
+    ("t_delirium", "Delirium", "Delirium", r"delirium|simulacrum", None, "mechanic"),
+    ("t_ritual", "Ritual", "Ritual", r"ritual", None, "mechanic"),
+    ("t_expedition", "Expedition", "Expedition", r"expedition|runic monster|verisium", None, "mechanic"),
+    ("t_abyss", "Abyss", "Abyss", r"abyss", None, "mechanic"),
+    ("t_vaal", "Vaal beacons", "Latarnie Vaal", r"vaal beacon", None, "mechanic"),
+    ("t_boxes", "Strongboxes, shrines, essences, exiles", "Skrzynie, kapliczki, esencje, wygnańcy",
+     r"^map (contains|has|is inhabited).*(strongbox|shrine|essence|exile|spirit|chest|circle)", None, "mechanic"),
+]
+RELIC = [
+    ("r_resist", "Honour resistance", "Odporność na utratę honoru", r"^#% to (maximum )?honour resistance$", None, "honour"),
+    ("r_max", "Maximum honour", "Maksymalny honor", r"^#% increased maximum honour$", None, "honour"),
+    ("r_restore", "Restores honour", "Przywraca honor", r"^restore # honour|increased honour restored|if you were to lose all your honour", None, "honour"),
+    ("r_boss", "Easier bosses", "Łatwiejsi bossowie", r"^bosses (deal|take)", None, "fight"),
+    ("r_monster", "Easier monsters", "Łatwiejsze potwory", r"^(rare )?monsters (deal|take|have #% reduced)", None, "fight"),
+    ("r_traps", "Weaker traps", "Słabsze pułapki", r"^traps deal", None, "fight"),
+    ("r_speed", "Movement speed", "Prędkość ruchu", r"^#% increased movement speed$", None, "fight"),
+    ("r_water", "Sacred water", "Święta woda", r"sacred water", None, "good"),
+    ("r_keys", "More and better keys", "Więcej i lepsze klucze", r"\bkeys?\b", None, "good"),
+    ("r_relics", "More relics", "Więcej reliktów", r"quantity of relics", None, "good"),
+    ("r_merchant", "Better merchant", "Lepszy handlarz", r"merchant", None, "good"),
+    ("r_rooms", "More rooms revealed", "Więcej odkrytych pokoi", r"rooms are revealed", None, "other"),
+    ("r_afflict", "Avoids afflictions", "Unikanie afflictions", r"avoid gaining an affliction", None, "other"),
+]
+# one click picks several entries: (id, English, Polish, entry ids)
+PRESETS = {
+    "gear": [
+        ("campaign", "Campaign: any build", "Kampania: każdy build", ["move", "res_fire", "res_cold", "res_light", "res_all", "life"]),
+        ("campaign_attack", "Campaign: attacks", "Kampania: ataki", ["move", "flat_attack", "flat_local", "phys_pct", "attack_speed", "lvl_melee", "lvl_proj"]),
+        ("campaign_spell", "Campaign: spells", "Kampania: czary", ["move", "lvl_all", "lvl_spell", "spell_dmg", "cast_speed"]),
+        ("campaign_minion", "Campaign: minions", "Kampania: miniony", ["move", "lvl_all", "lvl_minion", "spirit"]),
+        ("res", "Any resistance", "Dowolna odporność", ["res_fire", "res_cold", "res_light", "res_all", "res_chaos"]),
+    ],
+    "waystone": [("loot", "More loot", "Więcej łupów", ["w_rarity", "w_quant", "w_pack", "w_rare"])],
+    "tablet": [("loot", "More loot", "Więcej łupów", ["t_rarity", "t_pack", "t_rare", "t_effect"])],
+    "relic": [("honour", "Keep your honour", "Utrzymaj honor", ["r_resist", "r_max", "r_restore"]),
+              ("rewards", "Rewards", "Nagrody", ["r_keys", "r_relics", "r_water"])],
+}
 CATALOG = {"gear": GEAR, "waystone": WAYSTONE, "tablet": TABLET, "relic": RELIC}
 
 
@@ -60,6 +106,13 @@ def entries(ctx: str, kb=None) -> list[dict]:
             out.append({"id": cid, "label": t(en, pl), "lines": lines, "min": mn, "group": group,
                         "has_number": len(lines) == 1 and lines[0].count("#") == 1})
     return out
+
+
+def presets(ctx: str, kb=None) -> list[dict]:
+    """Ready sets of entries (only entries with lines in this patch)."""
+    known = {e["id"] for e in entries(ctx, kb)}
+    out = [{"id": pid, "label": t(en, pl), "entries": [i for i in ids if i in known]} for pid, en, pl, ids in PRESETS.get(ctx, [])]
+    return [p for p in out if p["entries"]]
 
 
 def all_lines(ctx: str, kb=None) -> list[dict]:

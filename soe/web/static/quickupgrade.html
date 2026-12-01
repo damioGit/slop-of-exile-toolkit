@@ -46,6 +46,8 @@ details summary { cursor: pointer; }
           <option value="2,1" data-pl="obrażenia">damage</option>
           <option value="1,2" data-pl="przeżywalność">survival</option>
         </select></label>
+      <label class="muted"><span data-pl="Rzadkość itemów co najmniej">Item rarity at least</span> <input type="number" id="rarity" value="" min="0" max="100" step="5" style="width:70px"> %</label>
+      <label class="muted"><input type="checkbox" id="same"> <span data-pl="unikaty: szukaj tego samego z lepszymi rollami">uniques: look for the same one with better rolls</span></label>
       <button class="btn primary" id="all" data-pl="Sprawdź wszystkie sloty">Check every slot</button>
       <span class="muted" id="status"></span>
     </div>
@@ -111,7 +113,8 @@ function render() {
 async function check(slot) {
   const [damage, survive] = $("goal").value.split(",").map(Number);
   $("status").textContent = `${T("Searching", "Szukam")}: ${slot}…`;
-  try { results[slot] = await api("/api/quick_upgrade", {slot, budget_divine: Number($("budget").value) || null, damage, survive}); }
+  try { results[slot] = await api("/api/quick_upgrade", {slot, budget_divine: Number($("budget").value) || null, damage, survive,
+      min_rarity: Number($("rarity").value) || null, same_unique: $("same").checked && !!(slots.find(s => s.slot === slot) || {}).unique}); }
   catch (e) { results[slot] = {slot, error: e.message}; }
   $("status").textContent = "";
   render();

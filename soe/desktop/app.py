@@ -363,17 +363,19 @@ class Desktop:
                 self._own_copy = time.time()
             if not text or "Rarity:" not in text:
                 return
-            w = self.windows["price"]
-            if not (self.price_pinned and "price" in self.visible):
-                x, y = place_near_cursor(PRICE_W, self.heights.get("price", PRICE_H))
-                w.move(x, y)
-            w.evaluate_js(f"window.check({json.dumps(text)})")
-            self.show_transient("price")
-            self._price_check_no += 1
-            threading.Thread(target=self._hide_when_away, args=(cursor_pos(), self._price_check_no),
-                             daemon=True).start()
+            self._show_price(f"window.check({json.dumps(text)})")
         finally:
             self._busy.release()
+
+    def _show_price(self, js: str):
+        w = self.windows["price"]
+        if not (self.price_pinned and "price" in self.visible):
+            x, y = place_near_cursor(PRICE_W, self.heights.get("price", PRICE_H))
+            w.move(x, y)
+        w.evaluate_js(js)
+        self.show_transient("price")
+        self._price_check_no += 1
+        threading.Thread(target=self._hide_when_away, args=(cursor_pos(), self._price_check_no), daemon=True).start()
 
     def chat(self, command: str):
         if self.cfg.get("only_in_game") and not game_in_front():
@@ -497,8 +499,10 @@ class Desktop:
 
     def player_copied(self):
         """The player pressed Ctrl+C: with the stash list open over the game, read the clipboard once and add the
-        item. The price check's own Ctrl+C does not count, and nothing is read while the list is closed."""
-        if "stash" not in self.panels_shown or self._busy.locked() or time.time() - self._own_copy < 0.5 or \
+        item; with the quick price switched on, show its price. Otherwise nothing is read, and the price check's own
+        Ctrl+C does not count."""
+        to_stash, preview = "stash" in self.panels_shown, bool(self.cfg.get("copy_preview"))
+        if not (to_stash or preview) or self._busy.locked() or time.time() - self._own_copy < 0.5 or \
                 not game_in_front():
             return
 
@@ -510,8 +514,12 @@ class Desktop:
                 text = pyperclip.paste()
             except Exception:
                 return
-            if text and "Rarity:" in text and "stash" in self.windows:
+            if not text or "Rarity:" not in text:
+                return
+            if to_stash:
                 self.windows["stash"].evaluate_js(f"window.stashAdd && window.stashAdd({json.dumps(text)})")
+            elif not (self.price_pinned and "price" in self.visible):  # a pinned item stays on screen
+                self._show_price(f"window.preview({json.dumps(text)})")
 
         threading.Thread(target=read, daemon=True).start()
 

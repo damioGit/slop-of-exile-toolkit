@@ -649,7 +649,8 @@ def pricecheck(payload: dict = Body(...)):
     from soe.prices import pricecheck as pc
     try:
         return pc.check(payload.get("text") or "", session if session.base else None,
-                        use_trade=payload.get("trade", True), lock=session.lock, search=payload.get("search"))
+                        use_trade=payload.get("trade", True), lock=session.lock, search=payload.get("search"),
+                        keep=bool(payload.get("keep", True)))
     except ValueError as e:
         kind = "search" if payload.get("search") is not None else "not_item"
         return JSONResponse({"error": str(e), "kind": kind}, status_code=400)
@@ -692,7 +693,7 @@ def pricecheck_again(i: int):
     from soe.prices import pricecheck as pc
     if not 0 <= i < len(pc.HISTORY):
         return JSONResponse({"error": "no such entry"}, status_code=404)
-    return pricecheck({"text": pc.HISTORY[i]["raw"]})
+    return pricecheck({"text": pc.HISTORY[i]["raw"], "search": pc.HISTORY[i].get("search")})
 
 
 @app.get("/regex")
@@ -703,7 +704,7 @@ def regex_page():
 @app.get("/api/regex/catalog")
 def regex_catalog(ctx: str = "gear"):
     from soe.regex import catalog
-    return {"ctx": ctx, "entries": catalog.entries(ctx, session.kb), "lines": catalog.all_lines(ctx, session.kb)}
+    return {"ctx": ctx, "entries": catalog.entries(ctx, session.kb), "lines": catalog.all_lines(ctx, session.kb), "presets": catalog.presets(ctx, session.kb)}
 
 
 @app.post("/api/regex/build")
@@ -876,7 +877,7 @@ def desktop_settings_save(payload: dict = Body(...)):
         return JSONResponse({"error": t("Unknown keys: ", "Nieznane klawisze: ") + ", ".join(bad) if bad else
                              t("The same key twice: ", "Ten sam klawisz dwa razy: ") + ", ".join(dup)}, status_code=400)
     for k in ("hotkeys", "advanced_copy", "chat", "regex", "regex_overlay", "campaign_overlay", "only_in_game",
-              "notes_overlay", "wheel_key", "wheel", "panels"):
+              "notes_overlay", "wheel_key", "wheel", "panels", "copy_preview"):
         if k in new:
             cfg[k] = new[k]
     config.save_settings(cfg)
@@ -1107,7 +1108,8 @@ def quick_upgrade(payload: dict = Body(...)):
         return JSONResponse({"error": t("Load your build first.", "Najpierw wczytaj build.")}, status_code=400)
     try:
         return locked(quickupgrade.search, session, payload["slot"], payload.get("budget_divine"),
-                      _goals(payload.get("damage", 1), payload.get("survive", 1)))
+                      _goals(payload.get("damage", 1), payload.get("survive", 1)),
+                      same_unique=bool(payload.get("same_unique")), min_rarity=payload.get("min_rarity"))
     except trade.TradeError as e:
         return JSONResponse({"error": str(e)}, status_code=400)
 
@@ -1121,7 +1123,8 @@ def quick_upgrade_slots():
     for s_ in quickupgrade.SLOTS:
         it = session.item(s_)
         if it:
-            out.append({"slot": s_, "item": it.get("name") or it.get("base")})
+            out.append({"slot": s_, "item": it.get("name") or it.get("base"),
+                        "unique": str(it.get("rarity")).upper() == "UNIQUE"})
     return {"slots": out, "loaded": True}
 
 

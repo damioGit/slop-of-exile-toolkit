@@ -75,6 +75,9 @@ td { padding: 1px 0; } td.n { text-align: right; font-family: var(--mono); font-
 .roll .st { color: var(--gold-2); }
 .rtiers { padding: 2px 0 6px 20px; font-size: 11px; color: var(--muted); }
 .act-btn.on { color: var(--gold-2); border-color: var(--gold); }
+.mini .sec, .mini #trend, .mini .chips { display: none; }
+.mini .sec.kept { display: block; }
+.kept table { width: 100%; font-size: 12px; } .kept td { padding: 1px 4px 1px 0; vertical-align: top; }
 .chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
 .chip { font-size: 11px; padding: 0 6px; border: 1px solid var(--line-2); border-radius: 10px; color: var(--muted); }
 </style>
@@ -84,6 +87,9 @@ td { padding: 1px 0; } td.n { text-align: right; font-family: var(--mono); font-
 <div class="box">
   <div class="bar pywebview-drag-region">
     <span class="title" data-pl="Wycena">Price check</span>
+    <button id="btnSmall" title="Smaller text" data-pl-title="Mniejszy tekst">A−</button>
+    <button id="btnBig" title="Bigger text" data-pl-title="Większy tekst">A+</button>
+    <button id="btnMini" title="Only the name and the price" data-pl-title="Tylko nazwa i cena">▭</button>
     <button id="btnPin" title="Pin: keep it open and in place" data-pl-title="Przypnij: nie zamykaj i nie przesuwaj">📌</button>
     <button id="btnList" title="List mode: rewards side by side (Ritual, runes)" data-pl-title="Tryb listy: nagrody obok siebie (Ritual, runy)">☰</button>
     <button id="btnHub" title="Open the main window" data-pl-title="Otwórz główne okno">⌂</button>
@@ -123,6 +129,17 @@ function fmtNum(v) {
 function pctClass(p) { return p == null ? "flat" : p > 0.05 ? "up" : p < -0.05 ? "down" : "flat"; }
 function signed(p) { return p == null ? "" : (p > 0 ? "+" : "") + p.toFixed(1) + "%"; }
 
+// the same price in the other currencies
+let rates = {};
+function inOther(p) {
+  if (p.divine == null || !p.text) return "";
+  const n = (v, unit) => `${v >= 100 ? Math.round(v) : v >= 1 ? Math.round(v * 10) / 10 : Number(v.toPrecision(2))} ${unit}`;
+  const parts = [n(p.divine, "div")];
+  if (rates.exalted) parts.push(n(p.divine * rates.exalted, "ex"));
+  if (rates.chaos) parts.push(n(p.divine * rates.chaos, "chaos"));
+  return parts.length > 1 ? `<div class="src">= ${parts.join(" = ")}</div>` : "";
+}
+
 function renderPrice(p) {
   if (!p) return "";
   if (p.error) return `<div class="price"><span class="err">${esc(T("Trade search failed: ", "Wyszukiwanie na trade nie wyszło: ") + p.error)}</span></div>`;
@@ -131,7 +148,7 @@ function renderPrice(p) {
   if (p.text) h += `<span class="big">${esc(p.text)}</span>`;
   else h += `<span class="big flat">${T("not listed", "brak ofert")}</span>`;
   if (p.qty > 1) h += `<span class="each">${esc(p.qty)} × ${esc(p.each_text)}</span>`;
-  h += `</div><div class="src">`;
+  h += `</div>${inOther(p)}<div class="src">`;
   if (p.source !== "trade") {
     h += `${p.source === "GGG exchange" ? T("GGG currency exchange, real trades", "wymiana walut GGG, prawdziwe transakcje") : esc(p.source)} · ${esc(p.league)}`;
   } else {
@@ -312,6 +329,27 @@ function onRoll(el) {
   if (box2) box2.scrollTop = top;
 }
 
+function renderQuality(rows) {
+  if (!rows || !rows.length) return "";
+  return `<div class="sec"><h4>${T("At 20% quality", "Przy 20% jakości")}</h4>${rows.map(r => `<div>${esc(r.name)}: ${r.now} → <b class="up">${r.then}</b></div>`).join("")}</div>`;
+}
+
+// ---- items kept on screen, to compare the next ones with
+let kept = [];
+function renderKept(res) {
+  let h = "";
+  if (kept.length) {
+    const rows = [...kept, ...(kept.some(k => k.raw === res.raw) ? [] : [res])];
+    h = `<div class="sec kept"><h4>${T("Compare", "Porównanie")}</h4><table>${rows.map((r, i) => `<tr><td><b class="r-${esc(r.item.rarity)}">${esc(r.item.name || r.item.base)}</b>
+        ${r.build && r.build.score != null ? `<br>${T("your build", "Twój build")}: <span class="${pctClass(r.build.dps_pct)}">DPS ${signed(r.build.dps_pct)}</span> <span class="${pctClass(r.build.ehp_pct)}">EHP ${signed(r.build.ehp_pct)}</span>` : ""}
+        <br><span class="flat">${(r.item.mods || []).map(m => esc(m.text)).join("<br>")}</span></td>
+      <td style="text-align:right;white-space:nowrap">${esc((r.price && r.price.text) || "–")}<br>${i < kept.length ? `<button class="act-btn" data-unkeep="${i}" aria-label="${T("Remove", "Usuń")}">✕</button>` : ""}</td></tr>`).join("")}</table></div>`;
+  }
+  if (kept.length < 3 && !kept.some(k => k.raw === res.raw))
+    h += `<div class="sec"><button class="act-btn" data-keep="1">${T("Keep it to compare with the next item", "Zostaw do porównania z następnym itemem")}</button></div>`;
+  return h;
+}
+
 function renderMods(item) {
   if (!item.mods || !item.mods.length) return "";
   let h = `<div class="sec mods"><h4>${T("Mods", "Mody")}</h4>`;
@@ -370,7 +408,8 @@ function render(res) {
   if (it.unidentified) meta.push(T("unidentified", "niezidentyfikowany"));
   if (meta.length) h += `<div class="base">${meta.join(" · ")}</div>`;
   h += `</div></div>`;
-  h += renderPrice(res.price) + renderFilters() + renderBuild(res.build) + renderMods(it) + renderRolls(res.rolls) + renderHistory();
+  rates = res.rates || {};
+  h += renderPrice(res.price) + renderKept(res) + renderFilters() + renderBuild(res.build) + renderQuality(res.max_quality) + renderMods(it) + renderRolls(res.rolls) + renderHistory();
   out.innerHTML = h;
   fit();
 }
@@ -407,7 +446,12 @@ async function show(promise, keepFilters) {
     await loadHistory();
     if (no !== showNo) return;
     cur = res;
-    if (!keepFilters) { search = startSearch(res.options); filtersOpen = false; rollShown = null; rollsOpen = false; rollSide = ""; }
+    if (!keepFilters && res.search && res.options) {  // from the history, with the filters used then
+      const on = Object.fromEntries((res.search.rows || []).map(r => [r.i, r]));
+      search = {use_base: res.search.use_base ?? true, need: res.search.need ?? 1,
+        rows: res.options.rows.map((r, i) => ({i, on: i in on, min: i in on ? on[i].min ?? null : r.min}))};
+      filtersOpen = false; rollShown = null; rollsOpen = false; rollSide = "";
+    } else if (!keepFilters) { search = startSearch(res.options); filtersOpen = false; rollShown = null; rollsOpen = false; rollSide = ""; }
     render(res);
     if (res.price) loadTrend(res.price.name);
   } catch (e) {
@@ -419,6 +463,8 @@ async function show(promise, keepFilters) {
 
 // called by the desktop app with the copied item text
 window.check = text => show(post("/api/pricecheck", {text}));
+// after the player's own Ctrl+C: saved prices only, and not into the history
+window.preview = text => show(post("/api/pricecheck", {text, trade: false, keep: false}));
 window.setLang = l => { LANG = l; applyStaticLang(); };
 
 document.addEventListener("paste", e => {
@@ -434,6 +480,19 @@ document.getElementById("btnList").onclick = async () => {
   listMode ? renderList() : showEmpty();
 };
 document.getElementById("btnHub").onclick = () => { const d = desk(); d ? d.open_hub() : window.open("/", "_blank"); };
+let mini = false, zoom = 100;
+try { mini = localStorage.getItem("soe-price-mini") === "1"; zoom = Number(localStorage.getItem("soe-price-zoom")) || 100; } catch (e) {}
+function look() {
+  out.classList.toggle("mini", mini);
+  out.style.zoom = zoom / 100;
+  document.getElementById("btnMini").classList.toggle("on", mini);
+  try { localStorage.setItem("soe-price-mini", mini ? "1" : "0"); localStorage.setItem("soe-price-zoom", zoom); } catch (e) {}
+  fit();
+}
+document.getElementById("btnMini").onclick = () => { mini = !mini; look(); };
+document.getElementById("btnSmall").onclick = () => { zoom = Math.max(90, zoom - 5); look(); };
+document.getElementById("btnBig").onclick = () => { zoom = Math.min(125, zoom + 5); look(); };
+look();
 let pinned = false;
 document.getElementById("btnPin").onclick = async () => {
   const d = desk();
@@ -442,6 +501,10 @@ document.getElementById("btnPin").onclick = async () => {
   document.getElementById("btnPin").classList.toggle("on", pinned);
 };
 out.addEventListener("click", async e => {
+  const kp = e.target.closest("[data-keep]");
+  if (kp && cur) { kept.push(cur); render(cur); return; }
+  const un = e.target.closest("[data-unkeep]");
+  if (un) { kept.splice(Number(un.dataset.unkeep), 1); if (cur) render(cur); return; }
   const f = e.target.closest("[data-f]");
   if (f) { onFilter(f); return; }
   const rl = e.target.closest("[data-r]");

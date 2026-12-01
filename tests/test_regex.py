@@ -72,3 +72,14 @@ def test_build_all_and_avoid():
     assert hits(tier, "waystone tier: 16") and not hits(tier, "waystone tier: 14")
     assert not hits(tier, "area level: 80")
     assert not hits(terms[-1], "+10% to all elemental resistances")
+
+
+def test_presets_name_real_entries():
+    from soe.regex import catalog
+
+    for ctx, sets in catalog.PRESETS.items():
+        ids = {e[0] for e in catalog.CATALOG[ctx]}
+        assert all(set(p[3]) <= ids for p in sets), ctx
+        assert len({p[0] for p in sets}) == len(sets)
+    for ctx, rows in catalog.CATALOG.items():
+        assert len({r[0] for r in rows}) == len(rows), ctx

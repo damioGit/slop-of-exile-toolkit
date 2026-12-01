@@ -128,6 +128,7 @@ const CTX = [["gear", "Vendor / gear", "Vendor / ekwipunek"], ["waystone", "Ways
              ["tablet", "Tablets", "Tablety"], ["relic", "Relics", "Relikty"]];
 const GROUPS = {move: ["Movement", "Ruch"], skills: ["Skill levels", "Poziomy skilli"], res: ["Resistances", "Odporności"],
   damage: ["Damage", "Obrażenia"], defence: ["Life and defence", "Życie i obrona"], other: ["Other", "Inne"],
+  mechanic: ["Map content", "Zawartość map"], honour: ["Honour", "Honor"], fight: ["Fights", "Walka"],
   rarity: ["Item rarity", "Rzadkość itemu"], tier: ["Tier", "Tier"], good: ["Rewards", "Nagrody"]};
 
 let ctx = "gear", catalog = {entries: [], lines: []};
@@ -156,7 +157,8 @@ async function loadCtx(k, keep) {
 function renderCatalog() {
   const by = {};
   for (const e of catalog.entries) (by[e.group] = by[e.group] || []).push(e);
-  let h = "";
+  let h = (catalog.presets || []).length ? `<div class="group"><h4>${T("Ready sets", "Gotowe zestawy")}</h4><div class="chips">${catalog.presets.map(p =>
+    `<button class="btn small" data-preset="${esc(p.id)}">${esc(p.label)}</button>`).join("")}</div></div>` : "";
   for (const [g, list] of Object.entries(by)) {
     h += `<div class="group"><h4>${esc(T(...(GROUPS[g] || [g, g])))}</h4>`;
     for (const e of list) {
@@ -240,6 +242,14 @@ document.addEventListener("click", async e => {
   if (!el) return;
   const d = el.dataset;
   if (d.ctx) return loadCtx(d.ctx);
+  if (d.preset) {  // a fresh start: any of the set's mods
+    const p = catalog.presets.find(x => x.id === d.preset);
+    state = {wants: {}, lines: {}, avoid: [], all: false};
+    for (const id of p.entries) { const en = catalog.entries.find(x => x.id === id); state.wants[id] = en.has_number ? en.min ?? null : null; }
+    $("all").checked = false;
+    renderCatalog(); renderPicked();
+    return rebuild();
+  }
   if (d.addwant !== undefined) { state.lines[d.addwant] = null; state.avoid = state.avoid.filter(x => x !== d.addwant); renderPicked(); return rebuild(); }
   if (d.addavoid !== undefined) { if (!state.avoid.includes(d.addavoid)) state.avoid.push(d.addavoid); delete state.lines[d.addavoid]; renderPicked(); return rebuild(); }
   if (d.rmwant !== undefined) { delete state.lines[d.rmwant]; renderPicked(); return rebuild(); }

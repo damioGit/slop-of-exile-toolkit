@@ -199,3 +199,28 @@ def test_valuable_rules(tmp_path, monkeypatch):
     assert rules.matches("25% increased Movement Speed")
     rules.toggle("35% increased Movement Speed")  # a roll that already counts removes the rule
     assert rules.load() == {}
+
+
+def test_at_max_quality():
+    weapon = {"quality": 0, "props": {"Physical Damage": "100-200", "Attacks per Second": "2.00", "Fire Damage": "50-50"}}
+    r = {x["now"]: x["then"] for x in pc.at_max_quality(weapon)}
+    assert r == {300: 360, 400: 460}  # elemental damage does not grow
+    assert pc.at_max_quality({**weapon, "quality": 10})[0]["then"] == round(300 * 120 / 110)
+    for change in ({"corrupted": True}, {"quality": 20}, {"unidentified": True}, {"props": {}}):
+        assert pc.at_max_quality({**weapon, **change}) == []
+    armour = {"quality": None, "props": {"Armour": "500 (augmented)", "Energy Shield": "100"}}
+    assert [x["then"] for x in pc.at_max_quality(armour)] == [600, 120]
+
+
+def test_history_keeps_filters_and_quick_looks_stay_out(monkeypatch):
+    pc.HISTORY.clear()
+    r = pc.check(CURRENCY, prices=FakePrices(), keep=False, use_trade=False)
+    assert r["price"] and pc.HISTORY == [] and set(r["rates"]) == {"exalted", "chaos"}
+    pc.check(CURRENCY, prices=FakePrices())
+    assert pc.HISTORY[0]["search"] is None
+    # a quick look at gear finds nothing, and the full check after it still searches on trade
+    ring = RING.replace("Doom Loop", "Quick Look")
+    calls = []
+    monkeypatch.setattr(pc, "_trade", lambda *a, **k: calls.append(1) or {"source": "trade", "divine": 1, "text": "1 div"})
+    assert "trade" in pc.check(ring, prices=FakePrices(), keep=False, use_trade=False)["price"]["note"] and not calls
+    assert pc.check(ring, prices=FakePrices())["price"]["source"] == "trade" and calls

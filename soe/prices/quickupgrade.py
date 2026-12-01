@@ -62,8 +62,17 @@ def trade_weights(weights: list[dict], possible: set[str] | None = None) -> list
     return sorted(out.values(), key=lambda r: -r["weight"])
 
 
+def _unique_name(cur: dict) -> str:
+    """PoB's item name carries the base ("Headhunter, Heavy Belt"); the item text has them on lines of their own."""
+    lines = cur["raw"].split("\n")
+    return lines[1].strip() if len(lines) > 1 else cur["name"]
+
+
 def search(session, slot: str, budget_divine: float | None = None, objective=None, keep: int = 3,
-           limit: int = 10, league: str | None = None) -> dict:
+           limit: int = 10, league: str | None = None, same_unique: bool = False,
+           min_rarity: float | None = None) -> dict:
+    """same_unique: other copies of the equipped unique (better rolls). min_rarity: only items with at least this
+    much "increased Rarity of Items found"."""
     from soe.advisor.session import diff
     from soe.optimize.objective import Objective
     from soe.optimize.stat_weights import stat_weights
@@ -78,12 +87,21 @@ def search(session, slot: str, budget_divine: float | None = None, objective=Non
     if not cat:
         raise trade.TradeError(t(f"No item in {slot}, or no trade category for it.",
                                  f"Brak itemu w {slot} albo brak dla niego kategorii na trade."))
-    weights = stat_weights(pob, session.base, obj)["weights"]
-    tw_all = trade_weights(weights, slot_lines(kb, base["name"]))
-    if not tw_all:
+    if same_unique and str(cur.get("rarity")).upper() != "UNIQUE":
+        raise trade.TradeError(t(f"{slot} has no unique item.", f"W {slot} nie ma unikatu."))
+    rarity = []
+    if min_rarity:
+        f = trade.stat_filter("10% increased Rarity of Items found")
+        if not f:
+            raise trade.TradeError(t("The trade site does not know the item rarity stat.",
+                                     "Strona trade nie zna statu rzadkości itemów."))
+        rarity = [{"id": f["id"], "value": {"min": float(min_rarity)}}]
+    weights = [] if same_unique else stat_weights(pob, session.base, obj)["weights"]
+    tw_all = [] if same_unique else trade_weights(weights, slot_lines(kb, base["name"]))
+    if not tw_all and not same_unique:
         raise trade.TradeError(t("No stat the trade site knows adds score to this build.",
                                  "Żaden stat znany stronie trade nie podnosi wyniku tego buildu."))
-    keys = trade.key_mods(session, slot, obj, keep=keep)
+    keys = [] if same_unique else trade.key_mods(session, slot, obj, keep=keep)
     must_all = [f for f in (trade.stat_filter(trade._relaxed(k["mod"])) for k in keys) if f]
     filters: dict = {"type_filters": {"filters": {"category": {"option": cat}, "rarity": {"option": "nonunique"}}}}
     if budget_divine:
@@ -93,12 +111,17 @@ def search(session, slot: str, budget_divine: float | None = None, objective=Non
     # Weighted searches need a trade login (refused otherwise), so: "at least N of the stats this build values
     # most" (a count group) plus the current item's key mods, best-priced first under the budget; PoB then ranks.
     res, tw, must = None, [], []
-    for n_w, n_m in ((6, 2), (6, 1), (5, 0), (4, 0)):
+    unique = {}
+    if same_unique:
+        filters.pop("type_filters")
+        unique = {"name": _unique_name(cur), "type": cur["base"]}
+    for n_w, n_m in ((0, 0),) if same_unique else ((6, 2), (6, 1), (5, 0), (4, 0)):
         tw, must = tw_all[:n_w], must_all[:n_m]
         need = 2 if len(tw) >= 4 else 1
-        stats = [{"type": "and", "filters": must}] if must else []
-        stats.append({"type": "count", "value": {"min": need}, "filters": [{"id": w["id"]} for w in tw]})
-        body = {"query": {"status": {"option": "securable"}, "stats": stats, "filters": filters},
+        stats = [{"type": "and", "filters": must + rarity}] if must or rarity else []
+        if tw:
+            stats.append({"type": "count", "value": {"min": need}, "filters": [{"id": w["id"]} for w in tw]})
+        body = {"query": {"status": {"option": "securable"}, **unique, "stats": stats, "filters": filters},
                 "sort": {"price": "desc" if budget_divine else "asc"}}
         try:
             res = trade._req(f"{trade.API}/search/poe2/{urllib.parse.quote(league)}", body)
@@ -146,7 +169,9 @@ def search(session, slot: str, budget_divine: float | None = None, objective=Non
     items.sort(key=lambda x: x["score"], reverse=True)
     out["items"] = items
     out["upgrades"] = sum(1 for i in items if i["score"] > 1)
-    out["note"] = t("Listings with at least 2 of the stats your build values most (and your item's key mods), each "
+    out["note"] = t("Copies of your unique, each measured in PoB in your slot. Prices are what sellers ask.",
+                    "Egzemplarze Twojego unikatu, każdy zmierzony w PoB w Twoim slocie. Ceny są wystawione przez "
+                    "sprzedających.") if same_unique else t("Listings with at least 2 of the stats your build values most (and your item's key mods), each "
                     "measured in PoB in your slot. Prices are what sellers ask.",
                     "Oferty z co najmniej 2 statami, które Twój build ceni najbardziej (i kluczowymi modami Twojego "
                     "itemu), każda zmierzona w PoB w Twoim slocie. Ceny są wystawione przez sprzedających.")

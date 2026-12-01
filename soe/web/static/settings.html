@@ -44,6 +44,7 @@ label.chk { display: flex; gap: 8px; align-items: center; padding: 4px 0; }
     <div class="row"><span data-pl="Ekonomia (pokaż/ukryj)">Economy (show/hide)</span><input class="key" type="text" data-panel="economy" readonly></div>
     <div class="row"><span data-pl="Koło szybkich akcji">Quick action wheel</span><input class="key" type="text" id="k_wheel_key" readonly></div>
     <label class="chk"><input type="checkbox" id="advanced"> <span data-pl="Kopiuj z tierami modów (Ctrl+Alt+C)">Copy with mod tiers (Ctrl+Alt+C)</span></label>
+    <label class="chk"><input type="checkbox" id="copyPreview"> <span data-pl="Po moim Ctrl+C na itemie pokaż szybką cenę (bez wyszukiwania na trade)">After my own Ctrl+C on an item, show a quick price (no trade search)</span></label>
     <label class="chk"><input type="checkbox" id="onlyGame"> <span data-pl="Tylko gdy gra jest na wierzchu">Only while the game is in front</span></label>
   </div>
 
@@ -122,6 +123,7 @@ function render() {
   document.querySelectorAll("[data-panel]").forEach(i => { i.value = (cfg.panels || {})[i.dataset.panel] || ""; });
   $("advanced").checked = !!cfg.advanced_copy;
   $("onlyGame").checked = !!cfg.only_in_game;
+  $("copyPreview").checked = !!cfg.copy_preview;
   const bySlot = {};
   for (const [k, n] of Object.entries(cfg.regex || {})) bySlot[n] = k;
   $("regexRows").innerHTML = [1, 2, 3, 4, 5, 6, 7, 8].map(n => `<div class="row"><span>${T("Slot", "Slot")} ${n}</span>
@@ -144,7 +146,7 @@ function collect() {
   return {panels, hotkeys: {...cfg.hotkeys, price: $("k_price").value}, regex_overlay: $("k_regex_overlay").value,
           campaign_overlay: $("k_campaign_overlay").value, notes_overlay: $("k_notes_overlay").value,
           wheel_key: $("k_wheel_key").value, advanced_copy: $("advanced").checked,
-          only_in_game: $("onlyGame").checked, regex, chat};
+          copy_preview: $("copyPreview").checked, only_in_game: $("onlyGame").checked, regex, chat};
 }
 
 async function load() {
