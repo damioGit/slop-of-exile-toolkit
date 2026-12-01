@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cheat sheets</title>
+<style>
+* { box-sizing: border-box; }
+body { margin: 0; }
+.wrap { max-width: 1000px; margin: 0 auto; padding: 16px; }
+html.float .wrap { padding: 8px; }
+.sub { color: var(--muted); margin: 0 0 12px; max-width: 80ch; }
+.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 8px 0; }
+.row input[type=search] { flex: 1; min-width: 160px; }
+.row label { display: flex; gap: 6px; align-items: center; }
+.ent { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; align-items: start; padding: 7px 4px; border-bottom: 1px solid var(--line); }
+.ent .nm { color: var(--gold-2); }
+.ent .tx { white-space: pre-line; overflow-wrap: anywhere; }
+.ent .pr { white-space: nowrap; color: var(--gold); font-variant-numeric: tabular-nums; }
+.ent.good { background: color-mix(in srgb, var(--good) 13%, transparent); }
+.ent.bad { background: color-mix(in srgb, var(--bad) 13%, transparent); }
+.mk { display: flex; gap: 2px; }
+.mk button { background: none; border: 1px solid transparent; color: var(--muted); cursor: pointer; padding: 1px 6px; border-radius: 3px; font: inherit; }
+.mk button:hover { border-color: var(--line-2); }
+.mk .on.g { color: var(--good); border-color: var(--good); } .mk .on.b { color: var(--bad); border-color: var(--bad); }
+.muted { color: var(--muted); font-size: 12px; }
+.chips { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0; }
+.chips button { background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: 3px; padding: 2px 9px; cursor: pointer; font: inherit; font-size: 13px; }
+.chips button.on { border-color: var(--gold); color: var(--gold-2); }
+.ent .runes .have { color: var(--good); }
+.slots { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
+.slots div { border: 1px solid var(--line-2); padding: 6px; font-size: 12px; min-height: 56px; background: var(--bg-2); }
+.err { color: var(--bad); }
+</style>
+<link rel="stylesheet" href="/static/soe.css?v=2">
+<script>try { const t = localStorage.getItem("soe-theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
+<script src="/static/float.js"></script>
+</head>
+<body>
+<div class="wrap">
+  <h1 class="has-icon" style="--icon:url('/api/icon?name=Expedition%20Logbook')" data-pl="Ściągi">Cheat sheets</h1>
+  <p class="sub" data-pl="Co robią efekty, prosto z danych gry (poe2db). Nie ma tu cudzej listy ocen: zaznacz sam, co lubisz (✓), a czego unikasz (✕).">What the effects do, from the game's data (poe2db). There is no tier list: mark what you like (✓) and what you avoid (✕) yourself.</p>
+  <div class="tabs" id="sheets"></div>
+  <div class="tabs" id="parts" style="margin-top:6px"></div>
+  <div class="row"><input type="search" id="q" placeholder="Search…" data-pl-ph="Szukaj…" aria-label="Search">
+    <label><input type="checkbox" id="marked"> <span data-pl="tylko oznaczone">marked only</span></label></div>
+  <div id="note" class="muted"></div>
+  <div class="card" id="out" aria-live="polite"></div>
+</div>
+<script>
+let LANG = "en";
+try { LANG = localStorage.getItem("soe-lang") || ((navigator.language || "").toLowerCase().startsWith("pl") ? "pl" : "en"); } catch (e) {}
+function T(en, pl) { return LANG === "pl" ? pl : en; }
+if (LANG === "pl") {
+  document.querySelectorAll("[data-pl]").forEach(el => { el.textContent = el.dataset.pl; });
+  document.querySelectorAll("[data-pl-ph]").forEach(el => { el.placeholder = el.dataset.plPh; });
+}
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+const SHEETS = {
+  expedition: ["Expedition", "Expedition", [["recipes", "Rune rewards", "Nagrody z run"], ["runes", "Runes", "Runy"],
+    ["remnants", "Remnant mods", "Mody remnantów"], ["logbook", "Logbook mods", "Mody logbooków"], ["sites", "Islands", "Wyspy"]]],
+  sekhemas: ["Trial of the Sekhemas", "Próba Sekhemas", [["boons", "Boons", "Boony"], ["afflictions", "Afflictions", "Afflictions"],
+    ["rooms", "Rooms", "Pokoje"], ["pledges", "Pledges", "Pledge"], ["floors", "Floors", "Piętra"],
+    ["relics", "Relic mods", "Mody reliktów"], ["relic_slots", "Relic slots", "Miejsca na relikty"]]],
+};
+const KIND = {"Minor Boons": ["minor", "mniejszy"], "Major Boons": ["major", "większy"], "Minor Afflictions": ["minor", "mniejsza"],
+  "Major Afflictions": ["major", "większa"], Prefix: ["prefix", "prefiks"], Suffix: ["suffix", "sufiks"]};
+const kind = k => KIND[k] ? T(...KIND[k]) : k;
+let sheet = "expedition", part = "recipes", marks = {}, picked = [], no = 0;
+const data = {};
+try { const s = JSON.parse(localStorage.getItem("soe-sheet") || "[]"); if (SHEETS[s[0]] && SHEETS[s[0]][2].some(p => p[0] === s[1])) [sheet, part] = s; } catch (e) {}
+
+// one entry: key for the mark, title, text, a short note under it, something on the right
+const entries = {
+  recipes: d => d.map(r => ({key: "recipe:" + r.name + "|" + r.runes.join(","), name: r.name, price: r.price || T("no price", "brak ceny"), note: `${T("level", "poziom")} ${r.level}+ · ${T("runes", "runy")}: ${r.runes.length}`,
+    runes: r.runes, show: picked.every(p => r.runes.filter(x => x === p).length >= picked.filter(x => x === p).length)})),
+  runes: d => d.map(r => ({key: "rune:" + r.name, name: r.name, text: r.text || T("poe2db has no description.", "Na poe2db nie ma opisu."), note: r.who})),
+  remnants: d => d.map(r => ({key: "remnant:" + r.text, text: r.text, note: kind(r.kind) + (r.level > 1 ? ` · ${T("level", "poziom")} ${r.level}+` : "")})),
+  logbook: d => d.map(r => ({key: "logbook:" + r.text, text: r.text, note: r.level > 1 ? `${T("level", "poziom")} ${r.level}+` : ""})),
+  sites: d => d.map(r => ({key: "site:" + r.name, name: r.name, text: r.text, note: r.areas.length ? `${T("possible areas", "możliwe obszary")}: ${r.areas.join(", ")}` : ""})),
+  boons: d => d.map(r => ({key: "boon:" + r.name, name: r.name, text: r.text, note: kind(r.kind)})),
+  afflictions: d => d.map(r => ({key: "affliction:" + r.name, name: r.name, text: r.text, note: kind(r.kind)})),
+  rooms: d => d.map(r => ({key: "room:" + r.name + "|" + r.text, name: r.name, text: r.text, note: r.floors.length === (data.sekhemas.floors || []).length ? T("on every floor", "na każdym piętrze") : r.floors.join(", ")})),
+  pledges: d => d.map(r => ({key: "pledge:" + r.name, name: r.name, text: r.text, note: r.price ? `${T("the price", "w zamian")}: ${r.price}` : ""})),
+  floors: d => d.map(r => ({key: "floor:" + r.name, name: r.name, text: r.text})),
+  relics: d => d.map(r => ({key: "relic:" + r, text: r})),
+};
+
+function tabs() {
+  $("sheets").innerHTML = Object.entries(SHEETS).map(([k, [en, pl]]) => `<button data-sheet="${k}" class="${k === sheet ? "on" : ""}">${esc(T(en, pl))}</button>`).join("");
+  $("parts").innerHTML = SHEETS[sheet][2].map(([k, en, pl]) => `<button data-part="${k}" class="${k === part ? "on" : ""}">${esc(T(en, pl))}</button>`).join("");
+  try { localStorage.setItem("soe-sheet", JSON.stringify([sheet, part])); } catch (e) {}
+}
+function render() {
+  const d = data[sheet];
+  if (!d) return;
+  const list = d[part] || [];
+  const q = $("q").value.trim().toLowerCase();
+  $("note").innerHTML = `${T("Data", "Dane")}: poe2db, ${new Date(d.fetched * 1000).toLocaleDateString()}${part === "recipes" ? ` · ${T("prices", "ceny")}: ${esc(d.league)}` : ""}`;
+  if (part === "relic_slots") {
+    const at = Object.fromEntries(list.map(s => [s.y * 5 + s.x, s.unlock]));
+    const rows = list.length ? Math.max(...list.map(s => s.y)) + 1 : 0;
+    $("out").innerHTML = `<div class="slots">${Array.from({length: rows * 5}, (_, i) => `<div>${esc(at[i] || T("open from the start", "od początku"))}</div>`).join("")}</div>`;
+    return;
+  }
+  let h = "";
+  if (part === "recipes") {
+    const names = (d.runes || []).map(r => r.name);
+    h += `<p class="muted">${T("Pick the runes of your remnant: the list keeps the rewards that use all of them, dearest first. Click a rune again if you have it twice. The order shown is the order on poe2db.",
+      "Wybierz runy ze swojego remnantu: zostaną nagrody, które używają ich wszystkich, od najdroższej. Kliknij runę jeszcze raz, jeśli masz ją dwa razy. Kolejność run jest taka jak na poe2db.")}</p>
+      <div class="chips">${names.map(n => { const c = picked.filter(x => x === n).length; return `<button data-rune="${esc(n)}" class="${c ? "on" : ""}">${esc(n)}${c > 1 ? " ×" + c : ""}</button>`; }).join("")}
+      ${picked.length ? `<button data-rune="">✕ ${T("clear", "wyczyść")} (${picked.length})</button>` : ""}</div>`;
+  }
+  const all = entries[part](list).filter(e => e.show !== false && (!$("marked").checked || marks[e.key]) &&
+    (!q || [e.name, e.text, e.note, ...(e.runes || [])].join("\n").toLowerCase().includes(q)));
+  h += all.slice(0, 400).map(e => {
+    const left = picked.slice();
+    const runes = e.runes ? `<div class="muted runes">${e.runes.map(r => { const i = left.indexOf(r); if (i >= 0) left.splice(i, 1); return `<span class="${i >= 0 ? "have" : ""}">${esc(r)}</span>`; }).join(" → ")}</div>` : "";
+    return `<div class="ent ${marks[e.key] || ""}"><span class="mk">
+        <button class="g ${marks[e.key] === "good" ? "on" : ""}" data-mark="good" data-key="${esc(e.key)}" aria-label="${T("Good", "Dobre")}" aria-pressed="${marks[e.key] === "good"}">✓</button>
+        <button class="b ${marks[e.key] === "bad" ? "on" : ""}" data-mark="bad" data-key="${esc(e.key)}" aria-label="${T("Avoid", "Unikaj")}" aria-pressed="${marks[e.key] === "bad"}">✕</button></span>
+      <div>${e.name ? `<div class="nm">${esc(e.name)}</div>` : ""}${e.text ? `<div class="tx">${esc(e.text)}</div>` : ""}${runes}${e.note ? `<div class="muted">${esc(e.note)}</div>` : ""}</div>
+      <span class="pr">${esc(e.price || "")}</span></div>`;
+  }).join("") || `<p class="muted">${list.length ? T("Nothing matches.", "Nic nie pasuje.") : T("poe2db has nothing here now.", "Na poe2db teraz nic tu nie ma.")}</p>`;
+  $("out").innerHTML = h;
+}
+async function open() {
+  tabs();
+  const mine = ++no, name = sheet;
+  if (!data[name]) {
+    $("note").textContent = "";
+    $("out").innerHTML = `<p class="muted">${T("Fetching from poe2db. The first time can take half a minute…", "Pobieram z poe2db. Pierwszy raz może potrwać pół minuty…")}</p>`;
+    try {
+      const r = await fetch("/api/sheet/" + name, {headers: {"X-SOE-Lang": LANG}});
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.error || r.status);
+      data[name] = j; marks = j.marks;
+    } catch (e) { if (mine === no) $("out").innerHTML = `<p class="err">${esc(e.message)}</p>`; return; }
+  }
+  if (mine === no) render();
+}
+document.addEventListener("click", async e => {
+  const b = e.target.closest("[data-sheet],[data-part],[data-rune],[data-mark]");
+  if (!b) return;
+  const d = b.dataset;
+  if (d.sheet) { sheet = d.sheet; part = SHEETS[sheet][2][0][0]; return open(); }
+  if (d.part) { part = d.part; return open(); }
+  if (d.rune !== undefined) { if (d.rune) picked.push(d.rune); else picked = []; return render(); }
+  const top = document.scrollingElement.scrollTop;
+  try {
+    const r = await fetch("/api/sheets/mark", {method: "POST", headers: {"Content-Type": "application/json", "X-SOE-Lang": LANG},
+      body: JSON.stringify({key: d.key, mark: marks[d.key] === d.mark ? null : d.mark})});
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error);
+    marks = j.marks;
+    render();
+    document.scrollingElement.scrollTop = top;
+  } catch (err) { $("note").innerHTML = `<span class="err">${esc(err.message)}</span>`; }
+});
+$("q").oninput = render;
+$("marked").onchange = render;
+open();
+</script>
+</body>
+</html>

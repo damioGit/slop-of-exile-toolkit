@@ -627,7 +627,7 @@ OVERLAYS = {"price": "overlay-price.html", "regex": "regex.html", "campaign": "o
             "settings": "settings.html", "sim": "simulator.html", "economy": "economy.html",
             "filter": "lootfilter.html", "upgrade": "quickupgrade.html", "instill": "instill.html",
             "well": "wellofsouls.html", "notes": "notes.html", "wheel": "wheel.html", "guides": "guides.html",
-            "links": "links.html", "stash": "stash.html", "atlas": "atlas.html"}
+            "links": "links.html", "stash": "stash.html", "atlas": "atlas.html", "sheets": "sheets.html"}
 
 
 @app.get("/favicon.ico", include_in_schema=False)
@@ -824,6 +824,35 @@ def game_settings(payload: dict = Body(...)):
         tr.saved["character"] = payload.get("character") or None
         tr._write()
     return service.state()
+
+
+@app.get("/api/sheet/{name}")
+def sheet(name: str):
+    """Expedition or Sekhemas facts from poe2db, with the player's marks."""
+    from soe.kb import sheets
+    from soe.prices import default_prices
+    if name not in sheets.NAMES:
+        return JSONResponse({"error": "unknown sheet"}, status_code=404)
+    d = sheets.load(name)
+    if d is None:
+        return JSONResponse({"error": t("poe2db could not be read. Try again in 10 minutes.",
+                                        "Nie udało się odczytać poe2db. Spróbuj za 10 minut.")}, status_code=503)
+    if name == "expedition":
+        d = sheets.priced(d, default_prices())
+    else:
+        from soe.regex import data
+        own = {data.norm(p) for p in data.PROPERTIES["relic"]}
+        d = {**d, "relics": [x for x in data.lines("relic", session.kb) if x not in own]}
+    return {**d, "marks": sheets.marks()}
+
+
+@app.post("/api/sheets/mark")
+def sheet_mark(payload: dict = Body(...)):
+    from soe.kb import sheets
+    try:
+        return {"marks": sheets.mark(str(payload.get("key") or ""), payload.get("mark"))}
+    except ValueError as e:
+        return JSONResponse({"error": str(e)}, status_code=400)
 
 
 def _atlas(fn):

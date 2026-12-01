@@ -14,6 +14,7 @@ Wszystko działa na Twoim komputerze. Bez konta, bez logowania, nic płatnego. U
 | F7 | notatki i tablica do rysowania |
 | F8 | wartość skrytki: gdy jest otwarta, Ctrl+C na itemie go dodaje |
 | F9 | ekonomia |
+| F10 | ściągi: Expedition i Sekhemas |
 | Ctrl+Spacja | koło szybkich akcji |
 | F5 | /hideout |
 

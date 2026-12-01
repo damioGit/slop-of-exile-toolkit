@@ -95,6 +95,30 @@ def src_craft_rules(ctx) -> dict:
     return {"checked": rep.get("checked_items"), "changes": len(rep.get("changes") or [])}
 
 
+def src_sheets(ctx) -> dict:
+    from soe.kb import sheets
+    out = {}
+    for name in sheets.NAMES:
+        d = sheets.load(name)
+        out[name] = {k: [len(v), _h(v)] for k, v in d.items() if isinstance(v, list)} if d else None
+    return out
+
+
+def chk_sheets(ctx) -> list[dict]:
+    from soe.kb import sheets
+    out = []
+    for name in sheets.NAMES:
+        d = sheets.load(name)
+        if d is None:
+            out.append(_p("warn", "sheets", f"no {name} sheet", "open the Cheat sheets tab, or check soe/kb/sheets.py"))
+            continue
+        empty = [k for k, v in d.items() if isinstance(v, list) and not v]
+        if empty:
+            out.append(_p("warn", "sheets", f"{name}: nothing read for {', '.join(empty)}",
+                          "poe2db changed its page: fix the parser in soe/kb/sheets.py and raise its FORMAT"))
+    return out
+
+
 def src_trees(ctx) -> dict:
     from soe.kb import gametrees as G
     try:
@@ -104,7 +128,7 @@ def src_trees(ctx) -> dict:
         return {"missing": str(e)}  # fetched when first used
 
 
-SOURCES = {"trees": src_trees, "pob": src_pob, "poe2db": src_poe2db, "regex": src_regex, "trade": src_trade, "ninja": src_ninja,
+SOURCES = {"sheets": src_sheets, "trees": src_trees, "pob": src_pob, "poe2db": src_poe2db, "regex": src_regex, "trade": src_trade, "ninja": src_ninja,
            "campaign": src_campaign, "instill": src_instill, "craft_rules": src_craft_rules}
 
 
@@ -261,7 +285,7 @@ def chk_trees(ctx) -> list[dict]:
     return out
 
 
-CHECKS = [chk_trees, chk_instill, chk_regex, chk_item_classes, chk_stat_lines, chk_campaign, chk_crafting, chk_ninja]
+CHECKS = [chk_sheets, chk_trees, chk_instill, chk_regex, chk_item_classes, chk_stat_lines, chk_campaign, chk_crafting, chk_ninja]
 
 
 # ---- run ---------------------------------------------------------------------------------------------------
@@ -298,7 +322,10 @@ def refresh(log=print) -> list[str]:
         if g.exists():
             g.unlink()
     data._mem.clear()
-    from soe.kb import gametrees
+    from soe.kb import gametrees, sheets
+    for name in sheets.NAMES:
+        (poe2db.DIR / f"_sheet_{name}.json").unlink(missing_ok=True)
+        done.append(f"sheet: {name}" if sheets.load(name) else f"sheet: {name} could not be fetched")
     for name in gametrees.SOURCES:
         try:
             gametrees.raw(name, force=True)

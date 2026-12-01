@@ -246,6 +246,7 @@ def start_server(port: int) -> str:
 PANELS = {
     "stash": (("Stash value", "Wartość skrytki"), 430, 620, False),
     "economy": (("Economy", "Ekonomia"), 620, 640, True),
+    "sheets": (("Cheat sheets", "Ściągi"), 520, 680, True),
 }
 
 

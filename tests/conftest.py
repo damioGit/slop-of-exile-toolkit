@@ -30,6 +30,7 @@ os.environ["SOE_PRICE_RULES"] = os.path.join(tempfile.mkdtemp(prefix="soe-rules-
 os.environ["SOE_TREES"] = "offline"  # nor the game's tree data
 os.environ["SOE_TREES_DIR"] = tempfile.mkdtemp(prefix="soe-trees-")
 os.environ["SOE_ATLAS_FILE"] = os.path.join(tempfile.mkdtemp(prefix="soe-atlas-"), "atlas.json")
+os.environ["SOE_MARKS_FILE"] = os.path.join(tempfile.mkdtemp(prefix="soe-marks-"), "marks.json")
 os.environ["SOE_STASH_FILE"] = os.path.join(tempfile.mkdtemp(prefix="soe-stash-"), "stash.json")
 os.environ["SOE_PRICE_SETTINGS"] = os.path.join(tempfile.mkdtemp(prefix="soe-league-"), "prices.json")
 os.environ["SOE_LAST_BUILD"] = os.path.join(tempfile.mkdtemp(prefix="soe-last-"), "last_session.json")

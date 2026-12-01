@@ -14,6 +14,7 @@ Everything runs on your computer. No account, no login, nothing paid. Start it w
 | F7 | notes and drawing board |
 | F8 | stash value: while it is open, Ctrl+C on an item adds it |
 | F9 | economy |
+| F10 | cheat sheets: Expedition and Sekhemas |
 | Ctrl+Space | the quick action wheel |
 | F5 | /hideout |
 

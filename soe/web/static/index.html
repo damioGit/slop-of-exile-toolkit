@@ -299,6 +299,7 @@ button.basebtn small { display: block; color: var(--muted); font-size: 12px; }
     <button data-tab="campaign" data-pl="Kampania">Campaign</button>
     <button data-tab="notes" data-pl="Notatki">Notes</button>
     <button data-tab="atlas" data-pl="Atlas">Atlas</button>
+    <button data-tab="sheets" data-pl="Ściągi">Cheat sheets</button>
     <button data-tab="stash" data-pl="Skrytka">Stash</button>
     <button data-tab="links" data-pl="Linki">Links</button>
     <button data-tab="guides" data-pl="Poradniki">Guides</button>
@@ -1328,6 +1329,10 @@ views.atlas = async el => {
   el.innerHTML = `<iframe src="/overlay/atlas" title="Atlas" allow="clipboard-write" style="width:100%;height:calc(100vh - 232px);min-height:700px;border:0;border-radius:6px;background:var(--bg)"></iframe>`;
 };
 
+views.sheets = async el => {
+  el.innerHTML = `<iframe src="/overlay/sheets" title="Cheat sheets" style="width:100%;height:calc(100vh - 232px);min-height:620px;border:0;border-radius:6px;background:var(--bg)"></iframe>`;
+};
+
 views.stash = async el => {
   el.innerHTML = `<iframe src="/overlay/stash" title="Stash" style="width:100%;height:calc(100vh - 232px);min-height:620px;border:0;border-radius:6px;background:var(--bg)"></iframe>`;
 };
@@ -1368,7 +1373,7 @@ views.hotkeys = async el => {
 const GROUPS = [
   ["build", ["Build", "Build"], ["assistant", "checkup", "overview", "skills", "tree", "plan", "combo", "instill"]],
   ["items", ["Items and crafting", "Itemy i crafting"], ["gear", "upgrade", "craft", "sim", "well", "search"]],
-  ["game", ["In game", "W grze"], ["campaign", "regex", "filter", "economy", "stash", "atlas"]],
+  ["game", ["In game", "W grze"], ["campaign", "regex", "filter", "economy", "stash", "atlas", "sheets"]],
   ["toolkit", ["Toolkit", "Toolkit"], ["notes", "links", "guides", "hotkeys"]],
 ];
 // every tab and group has a game item as its icon (poe2db art, cached on this computer): /api/ui_icons
@@ -1388,7 +1393,7 @@ function syncGroups() {
   document.querySelectorAll("#tabs button").forEach(b => { b.hidden = !g[2].includes(b.dataset.tab); });
 }
 // pages that work without a build; pages that read the goal sliders (every view that calls goals())
-const NO_BUILD = ["search", "craft", "regex", "campaign", "hotkeys", "sim", "economy", "filter", "well", "notes", "links", "guides", "stash", "atlas"];
+const NO_BUILD = ["search", "craft", "regex", "campaign", "hotkeys", "sim", "economy", "filter", "well", "notes", "links", "guides", "stash", "atlas", "sheets"];
 const GOAL_TABS = ["assistant", "checkup", "skills", "tree", "plan", "combo", "gear", "craft"];
 function syncPanels() {  // the build, its goals and the loader only where they are needed
   const needsBuild = !state.loaded && !NO_BUILD.includes(state.tab);

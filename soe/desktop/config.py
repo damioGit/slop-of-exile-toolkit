@@ -18,7 +18,7 @@ DEFAULTS = {
     "campaign_overlay": "f6",  # shows / hides the campaign guide and speedrun timer
     "notes_overlay": "f7",     # notes and whiteboards over the game
     # more overlays, each shown and hidden by its key (see PANELS in app.py)
-    "panels": {"stash": "f8", "economy": "f9"},
+    "panels": {"stash": "f8", "economy": "f9", "sheets": "f10"},
     "wheel_key": "ctrl+space",  # the quick action wheel at the cursor
     # wheel actions: chat (a command), regex (a pattern slot), overlay (show one), price_list (the list mode)
     "wheel": [
