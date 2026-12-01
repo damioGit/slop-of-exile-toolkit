@@ -12,6 +12,8 @@ Wszystko działa na Twoim komputerze. Bez konta, bez logowania, nic płatnego. U
 | Shift+Spacja | lista zapisanych wzorców |
 | F6 | przewodnik po kampanii i timer speedrunu |
 | F7 | notatki i tablica do rysowania |
+| F8 | wartość skrytki: gdy jest otwarta, Ctrl+C na itemie go dodaje |
+| F9 | ekonomia |
 | Ctrl+Spacja | koło szybkich akcji |
 | F5 | /hideout |
 

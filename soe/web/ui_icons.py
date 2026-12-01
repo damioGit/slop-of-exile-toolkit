@@ -13,7 +13,7 @@ TABS = {
     "assistant": "Omen of Light", "skills": "Uncut Skill Gem", "checkup": "Vaal Orb", "overview": "Mirror of Kalandra",
     "tree": "Ruby", "instill": "Concentrated Liquid Isolation", "plan": "Regal Orb", "combo": "Gemcutter's Prism",
     "gear": "Gold Ring", "upgrade": "Perfect Jeweller's Orb", "craft": "Exalted Orb", "sim": "Chaos Orb",
-    "well": "Preserved Jawbone", "search": "Orb of Transmutation",
+    "well": "Preserved Jawbone", "stash": "Gold Ring", "search": "Orb of Transmutation",
     "campaign": "Expedition Logbook", "regex": "Artificer's Orb", "filter": "Orb of Annulment", "economy": "Divine Orb",
     "notes": "Scroll of Wisdom", "links": "Orb of Transmutation", "guides": "Orb of Augmentation", "hotkeys": "Fracturing Orb",
     # overlays and the wheel's actions

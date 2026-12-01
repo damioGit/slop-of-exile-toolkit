@@ -12,6 +12,8 @@ Everything runs on your computer. No account, no login, nothing paid. Start it w
 | Shift+Space | the list of saved search patterns |
 | F6 | campaign guide and speedrun timer |
 | F7 | notes and drawing board |
+| F8 | stash value: while it is open, Ctrl+C on an item adds it |
+| F9 | economy |
 | Ctrl+Space | the quick action wheel |
 | F5 | /hideout |
 

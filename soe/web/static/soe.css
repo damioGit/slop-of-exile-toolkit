@@ -158,3 +158,11 @@ span.ico img { width: 88%; height: 88%; object-fit: contain; filter: drop-shadow
   radial-gradient(circle at 50% 38%, rgba(84, 104, 168, .24), transparent 70%), #0a0f0e; }
 h1.has-icon { display: flex; align-items: center; gap: 14px; --ico: 44px; }
 :root[data-theme="light"]:not(.float) span.ico, :root[data-theme="light"]:not(.float) .has-icon::before { border-color: #6f7c70; }
+
+/* ---- the bar of a page shown as an overlay (float.js) */
+.floatbar { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 10px;
+  background: var(--panel-2); border-bottom: 1px solid var(--line-2); color: var(--gold); font: 400 16px/1.2 var(--display); cursor: move; }
+.floatbar span { flex: 1; pointer-events: none; }
+.floatbar button { background: none; border: 0; color: var(--muted); cursor: pointer; font-size: 14px; padding: 2px 6px; }
+.floatbar button:hover { color: var(--gold-2); }
+html.float h1.has-icon, html.float h1.has-icon + .sub { display: none; }

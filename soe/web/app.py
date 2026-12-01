@@ -627,7 +627,7 @@ OVERLAYS = {"price": "overlay-price.html", "regex": "regex.html", "campaign": "o
             "settings": "settings.html", "sim": "simulator.html", "economy": "economy.html",
             "filter": "lootfilter.html", "upgrade": "quickupgrade.html", "instill": "instill.html",
             "well": "wellofsouls.html", "notes": "notes.html", "wheel": "wheel.html", "guides": "guides.html",
-            "links": "links.html"}
+            "links": "links.html", "stash": "stash.html"}
 
 
 @app.get("/favicon.ico", include_in_schema=False)
@@ -825,6 +825,30 @@ def game_settings(payload: dict = Body(...)):
     return service.state()
 
 
+def _stash(fn):
+    from soe.prices import default_prices
+    try:
+        return fn(default_prices())
+    except ValueError as e:
+        return JSONResponse({"error": str(e)}, status_code=400)
+
+
+@app.get("/api/stash")
+def stash_view():
+    from soe import stash
+    return _stash(stash.view)
+
+
+@app.post("/api/stash/{action}")
+def stash_change(action: str, payload: dict = Body(default={})):
+    """add {text, add_up} | qty {name, qty} | undo | save | clear"""
+    from soe import stash
+    fn = {"add": lambda p: stash.add(str(payload.get("text") or ""), p, bool(payload.get("add_up"))),
+          "qty": lambda p: stash.set_qty(str(payload.get("name") or ""), int(payload.get("qty") or 0), p),
+          "undo": stash.undo, "save": stash.save_total, "clear": stash.clear}.get(action)
+    return _stash(fn) if fn else JSONResponse({"error": "unknown action"}, status_code=404)
+
+
 @app.get("/api/desktop/settings")
 def desktop_settings():
     from soe.desktop import config
@@ -841,6 +865,7 @@ def desktop_settings_save(payload: dict = Body(...)):
     bad = []
     keys = [new.get("hotkeys", {}).get("price"), new.get("regex_overlay"), new.get("campaign_overlay"),
             new.get("notes_overlay"), new.get("wheel_key"),
+            *(new.get("panels") or {}).values(),
             *(new.get("chat") or {}).keys(), *(new.get("regex") or {}).keys()]
     for k in keys:
         if k and not config.validate_hotkey(k):
@@ -851,7 +876,7 @@ def desktop_settings_save(payload: dict = Body(...)):
         return JSONResponse({"error": t("Unknown keys: ", "Nieznane klawisze: ") + ", ".join(bad) if bad else
                              t("The same key twice: ", "Ten sam klawisz dwa razy: ") + ", ".join(dup)}, status_code=400)
     for k in ("hotkeys", "advanced_copy", "chat", "regex", "regex_overlay", "campaign_overlay", "only_in_game",
-              "notes_overlay", "wheel_key", "wheel"):
+              "notes_overlay", "wheel_key", "wheel", "panels"):
         if k in new:
             cfg[k] = new[k]
     config.save_settings(cfg)

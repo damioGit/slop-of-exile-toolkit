@@ -40,6 +40,8 @@ label.chk { display: flex; gap: 8px; align-items: center; padding: 4px 0; }
     <div class="row"><span data-pl="Lista wzorców wyszukiwania">Search pattern list</span><input class="key" type="text" id="k_regex_overlay" readonly></div>
     <div class="row"><span data-pl="Kampania i timer speedrunu (pokaż/ukryj)">Campaign and speedrun timer (show/hide)</span><input class="key" type="text" id="k_campaign_overlay" readonly></div>
     <div class="row"><span data-pl="Notatki i tablica (pokaż/ukryj)">Notes and board (show/hide)</span><input class="key" type="text" id="k_notes_overlay" readonly></div>
+    <div class="row"><span data-pl="Wartość skrytki (pokaż/ukryj; otwarta dodaje itemy, które kopiujesz przez Ctrl+C)">Stash value (show/hide; while open, adds the items you copy with Ctrl+C)</span><input class="key" type="text" data-panel="stash" readonly></div>
+    <div class="row"><span data-pl="Ekonomia (pokaż/ukryj)">Economy (show/hide)</span><input class="key" type="text" data-panel="economy" readonly></div>
     <div class="row"><span data-pl="Koło szybkich akcji">Quick action wheel</span><input class="key" type="text" id="k_wheel_key" readonly></div>
     <label class="chk"><input type="checkbox" id="advanced"> <span data-pl="Kopiuj z tierami modów (Ctrl+Alt+C)">Copy with mod tiers (Ctrl+Alt+C)</span></label>
     <label class="chk"><input type="checkbox" id="onlyGame"> <span data-pl="Tylko gdy gra jest na wierzchu">Only while the game is in front</span></label>
@@ -117,6 +119,7 @@ function render() {
   $("k_campaign_overlay").value = cfg.campaign_overlay || "";
   $("k_notes_overlay").value = cfg.notes_overlay || "";
   $("k_wheel_key").value = cfg.wheel_key || "";
+  document.querySelectorAll("[data-panel]").forEach(i => { i.value = (cfg.panels || {})[i.dataset.panel] || ""; });
   $("advanced").checked = !!cfg.advanced_copy;
   $("onlyGame").checked = !!cfg.only_in_game;
   const bySlot = {};
@@ -136,7 +139,9 @@ function collect() {
     const k = r.querySelector("input.key").value, c = r.querySelector("input.cmd").value.trim();
     if (k && c) chat[k] = c;
   });
-  return {hotkeys: {...cfg.hotkeys, price: $("k_price").value}, regex_overlay: $("k_regex_overlay").value,
+  const panels = {...cfg.panels};
+  document.querySelectorAll("[data-panel]").forEach(i => { panels[i.dataset.panel] = i.value; });
+  return {panels, hotkeys: {...cfg.hotkeys, price: $("k_price").value}, regex_overlay: $("k_regex_overlay").value,
           campaign_overlay: $("k_campaign_overlay").value, notes_overlay: $("k_notes_overlay").value,
           wheel_key: $("k_wheel_key").value, advanced_copy: $("advanced").checked,
           only_in_game: $("onlyGame").checked, regex, chat};

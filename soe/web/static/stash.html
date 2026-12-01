@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stash value</title>
+<style>
+* { box-sizing: border-box; }
+body { margin: 0; }
+.wrap { max-width: 900px; margin: 0 auto; padding: 16px; }
+html.float .wrap { padding: 8px; }
+html.float h1, html.float .sub { display: none; }
+.sub { color: var(--muted); margin: 0 0 12px; max-width: 75ch; }
+.total { font-size: 26px; color: var(--gold-2); font-variant-numeric: tabular-nums; }
+.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
+.row label { display: flex; gap: 6px; align-items: center; }
+.muted { color: var(--muted); font-size: 12px; }
+.msg { min-height: 1.4em; margin: 6px 0 0; }
+.err { color: var(--bad); } .up { color: var(--good); } .down { color: var(--bad); }
+textarea { width: 100%; min-height: 70px; }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+td { padding: 4px; border-bottom: 1px solid var(--line); }
+td.n { text-align: right; white-space: nowrap; }
+td input { width: 76px; text-align: right; }
+tr.last td { background: color-mix(in srgb, var(--gold) 12%, transparent); }
+.nm { display: flex; align-items: center; gap: 8px; }
+.nm img:not([src]) { visibility: hidden; }
+.card { margin-bottom: 10px; }
+</style>
+<link rel="stylesheet" href="/static/soe.css?v=2">
+<script>try { const t = localStorage.getItem("soe-theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
+<script src="/static/float.js"></script>
+</head>
+<body>
+<div class="wrap">
+  <h1 class="has-icon" style="--icon:url('/api/icon?name=Gold%20Ring')" data-pl="Wartość skrytki">Stash value</h1>
+  <p class="sub" id="how"></p>
+  <div class="card">
+    <div class="total" id="total">–</div>
+    <div class="muted" id="info"></div>
+    <div class="row">
+      <label><input type="checkbox" id="addUp"> <span data-pl="dodawaj do liczby (kilka stosów)">add to the number (several stacks)</span></label>
+      <button class="btn" id="undo" data-pl="Cofnij">Undo</button>
+      <button class="btn" id="save" data-pl="Zapamiętaj sumę">Remember the total</button>
+      <button class="btn" id="clear" data-pl="Wyczyść">Clear</button>
+    </div>
+    <div class="msg" id="msg" role="status"></div>
+  </div>
+  <div class="card" id="pasteBox">
+    <textarea id="text" spellcheck="false" placeholder="Or paste an item here (Ctrl+C on it in game)" data-pl-ph="Albo wklej tu item (Ctrl+C na nim w grze)"></textarea>
+  </div>
+  <div class="card"><table id="list"></table></div>
+</div>
+<script>
+let LANG = "en";
+try { LANG = localStorage.getItem("soe-lang") || ((navigator.language || "").toLowerCase().startsWith("pl") ? "pl" : "en"); } catch (e) {}
+function T(en, pl) { return LANG === "pl" ? pl : en; }
+if (LANG === "pl") {
+  document.querySelectorAll("[data-pl]").forEach(el => { el.textContent = el.dataset.pl; });
+  document.querySelectorAll("[data-pl-ph]").forEach(el => { el.placeholder = el.dataset.plPh; });
+}
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+const FLOAT = document.documentElement.classList.contains("float");
+$("pasteBox").hidden = FLOAT;
+$("how").textContent = T("Open this list over the game (F8) and press Ctrl+C on the items in your stash: each one is counted at today's price. Only items with a market price; rares are not searched on trade. While the overlay is closed, nothing is read.",
+  "Otwórz tę listę w grze (F8) i wciskaj Ctrl+C na itemach w skrytce: każdy zostanie policzony po dzisiejszej cenie. Tylko itemy z ceną rynkową; rzadkich nie szukam na trade. Gdy nakładka jest zamknięta, nic nie jest czytane.");
+try { $("addUp").checked = localStorage.getItem("soe-stash-add") === "1"; } catch (e) {}
+$("addUp").onchange = () => { try { localStorage.setItem("soe-stash-add", $("addUp").checked ? "1" : "0"); } catch (e) {} };
+
+let V = null;
+function render() {
+  $("total").textContent = V.items.length ? V.text : "–";
+  const bits = [V.league, `${T("items", "itemów")}: ${V.items.length}`];
+  if (V.unpriced) bits.push(`${T("without a price now", "teraz bez ceny")}: ${V.unpriced}`);
+  let h = esc(bits.join(" · "));
+  if (V.saved) {
+    const d = V.total - V.saved.divine;
+    h += `<br>${T("Remembered", "Zapamiętane")} ${esc(new Date(V.saved.at * 1000).toLocaleString())}: ${esc(V.saved.text)}
+      <b class="${d >= 0 ? "up" : "down"}">${d >= 0 ? "+" : ""}${d.toFixed(2)} div</b>`;
+  }
+  $("info").innerHTML = h;
+  $("undo").disabled = !V.undo;
+  $("save").disabled = $("clear").disabled = !V.items.length;
+  $("list").innerHTML = V.items.map(r => `<tr class="${r.last ? "last" : ""}">
+    <td><span class="nm"><span class="ico"><img alt="" loading="lazy" src="/api/icon?name=${encodeURIComponent(r.name)}" onerror="this.removeAttribute('src')"></span>${esc(r.name)}</span></td>
+    <td class="n"><input type="number" min="0" data-name="${esc(r.name)}" value="${r.qty}" aria-label="${T("Number", "Liczba")}"></td>
+    <td class="n"><b>${esc(r.text || T("no price", "brak ceny"))}</b><div class="muted">${r.each && r.qty > 1 ? "× " + esc(r.each) : ""}</div></td>
+    <td class="n"><button class="btn" data-rm="${esc(r.name)}" aria-label="${T("Remove", "Usuń")}">✕</button></td></tr>`).join("") ||
+    `<tr><td class="muted">${T("Nothing here yet.", "Jeszcze nic tu nie ma.")}</td></tr>`;
+}
+let callNo = 0;
+async function call(path, body) {
+  const no = ++callNo;
+  try {
+    const r = await fetch("/api/stash" + path, body === undefined ? {headers: {"X-SOE-Lang": LANG}} :
+      {method: "POST", headers: {"Content-Type": "application/json", "X-SOE-Lang": LANG}, body: JSON.stringify(body)});
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error || r.status);
+    if (no !== callNo) return;  // a slower, older answer
+    $("msg").textContent = "";
+    V = j;
+    render();
+  } catch (e) { $("msg").innerHTML = `<span class="err">${esc(e.message)}</span>`; }
+}
+// called by the desktop app after the player's own Ctrl+C
+window.stashAdd = text => call("/add", {text, add_up: $("addUp").checked});
+window.stashShow = () => call("");
+$("text").addEventListener("input", () => { const v = $("text").value.trim(); if (v.includes("Rarity:")) { $("text").value = ""; window.stashAdd(v); } });
+$("undo").onclick = () => call("/undo", {});
+$("save").onclick = () => call("/save", {});
+$("clear").onclick = () => call("/clear", {});
+$("list").addEventListener("change", e => { const n = e.target.dataset.name; if (n) call("/qty", {name: n, qty: Math.floor(Number(e.target.value) || 0)}); });
+$("list").addEventListener("click", e => { const b = e.target.closest("[data-rm]"); if (b) call("/qty", {name: b.dataset.rm, qty: 0}); });
+call("");
+</script>
+</body>
+</html>

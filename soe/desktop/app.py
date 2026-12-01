@@ -240,6 +240,15 @@ def start_server(port: int) -> str:
 
 
 # ---- app ------------------------------------------------------------------------------------------------
+# overlays shown and hidden by a key of their own: name -> (title, width, height, does it take the keyboard, for
+# pages with a search field). Their windows are made when they
+# are first opened, so the ones nobody uses cost nothing. The page is /overlay/<name>?float=1 (static/float.js).
+PANELS = {
+    "stash": (("Stash value", "Wartość skrytki"), 430, 620, False),
+    "economy": (("Economy", "Ekonomia"), 620, 640, True),
+}
+
+
 class Api:
     """Called from the overlay pages (window.pywebview.api)."""
 
@@ -255,6 +264,7 @@ class Api:
             self._desk.campaign_shown = False
         if name == "notes":
             self._desk.notes_shown = False
+        self._desk.panels_shown.discard(name)
 
     def fit(self, name: str, height: int):
         """The page's height changed. pywebview's resize also shows the window (SWP_SHOWWINDOW), so a hidden
@@ -329,8 +339,11 @@ class Desktop:
         self.price_pinned = False
         self._price_check_no = 0  # only the latest check may hide the price overlay
         self.visible: set[str] = set()  # transient overlays on screen (price, patterns, wheel)
+        self.panels_shown: set[str] = set()
         self.api = Api(self)
         self._busy = threading.Lock()
+        self._own_copy = 0.0  # when the price check last pressed Ctrl+C itself
+        self._panel_lock = threading.Lock()
 
     def show_hub(self):
         hub = self.windows.get("hub")
@@ -344,7 +357,10 @@ class Desktop:
         if not self._busy.acquire(blocking=False):
             return
         try:
-            text = copy_item(self.cfg.get("advanced_copy", False))
+            try:
+                text = copy_item(self.cfg.get("advanced_copy", False))
+            finally:
+                self._own_copy = time.time()
             if not text or "Rarity:" not in text:
                 return
             w = self.windows["price"]
@@ -445,8 +461,59 @@ class Desktop:
             if not getattr(self, "notes_shown", False):
                 self.toggle_notes()
             return
+        if name in PANELS:
+            if name not in self.panels_shown:
+                self.toggle_panel(name, force=True)
+            return
         if name in self.windows:
             self._show(name)
+
+    def toggle_panel(self, name: str, force: bool = False):
+        """force: picked in the wheel, which is in front of the game at that moment."""
+        import webview
+
+        with self._panel_lock:  # a second key press must not make a second window
+            if name in self.panels_shown:
+                self.panels_shown.discard(name)
+                self.windows[name].hide()
+                return
+            in_game = game_in_front()
+            if self.cfg.get("only_in_game") and not (in_game or force):
+                return
+            if name in self.windows:
+                self.windows[name].show()
+                if name == "stash":  # prices or the league may have changed since
+                    self.windows[name].evaluate_js("window.stashShow && window.stashShow()")
+            else:
+                title, w, h, typing = PANELS[name]
+                sw, sh = screen_size()
+                self.windows[name] = webview.create_window(
+                    t(*title), f"{self.url}/overlay/{name}?float=1", width=w, height=min(h, sh - 80),
+                    x=max(0, sw - w - 24), y=60, frameless=True, on_top=True, easy_drag=False, js_api=self.api,
+                    focus=typing, background_color="#111716")
+            self.panels_shown.add(name)
+        if in_game:
+            focus_game()
+
+    def player_copied(self):
+        """The player pressed Ctrl+C: with the stash list open over the game, read the clipboard once and add the
+        item. The price check's own Ctrl+C does not count, and nothing is read while the list is closed."""
+        if "stash" not in self.panels_shown or self._busy.locked() or time.time() - self._own_copy < 0.5 or \
+                not game_in_front():
+            return
+
+        def read():
+            import pyperclip
+
+            time.sleep(0.15)  # the game needs a moment to fill the clipboard
+            try:
+                text = pyperclip.paste()
+            except Exception:
+                return
+            if text and "Rarity:" in text and "stash" in self.windows:
+                self.windows["stash"].evaluate_js(f"window.stashAdd && window.stashAdd({json.dumps(text)})")
+
+        threading.Thread(target=read, daemon=True).start()
 
     def toggle_notes(self):
         self.notes_shown = not getattr(self, "notes_shown", False)
@@ -500,6 +567,10 @@ class Desktop:
             keyboard.add_hotkey(self.cfg["regex_overlay"], lambda: threading.Thread(target=self.toggle_regex_overlay, daemon=True).start())
         if self.cfg.get("notes_overlay"):
             keyboard.add_hotkey(self.cfg["notes_overlay"], lambda: threading.Thread(target=self.toggle_notes, daemon=True).start())
+        for name, key in (self.cfg.get("panels") or {}).items():
+            if key and name in PANELS:
+                keyboard.add_hotkey(key, lambda n=name: threading.Thread(target=self.toggle_panel, args=(n,), daemon=True).start())
+        keyboard.add_hotkey("ctrl+c", self.player_copied)
         if self.cfg.get("wheel_key"):
             keyboard.add_hotkey(self.cfg["wheel_key"], lambda: threading.Thread(target=self.open_wheel, daemon=True).start())
         if self.cfg.get("campaign_overlay"):

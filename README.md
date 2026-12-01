@@ -33,6 +33,8 @@ never read from memory: the toolkit uses the clipboard (Ctrl+C on an item) and t
 | Shift+Space | the list of saved search patterns |
 | F6 | campaign guide (steps of the zone you are in) and speedrun timer |
 | F7 | notes and drawing boards |
+| F8 | stash value: while it is open, Ctrl+C on an item adds it |
+| F9 | economy |
 | Ctrl+Space | quick action wheel (hideout, patterns, overlays, invite last...) |
 | F5 | /hideout |
 
