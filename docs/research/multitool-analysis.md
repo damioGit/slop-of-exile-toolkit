@@ -55,32 +55,89 @@ Overlays (separate always-on-top windows, hotkeys, a radial "Selection Wheel"):
   build. Our Forge does both, on poe2db weights and poe.ninja prices.
 - No free-text assistant, no AI mode.
 
-## Where we stand (checked in the code, 2026-11-30)
+## Where we stand (checked 2026-12-01)
+
+Sources: all 37 feature cards and the tier table on poe2mt.com (read in the browser), the changelog up to 1.2.0.7, the
+web tools, and the help files and changelog of the installed app (1.2.0.6). MultiTool itself was not run, and neither
+were its web planners beyond their first screen. Our side was checked in the code, not by using every feature again.
+**Yes** = the card's job with no missing part we know of. **Partly** = the main job or a substitute, with the missing
+parts listed.
+
+### The 37 feature cards
+
+| # | MultiTool | Toolkit | Missing or different |
+|---|---|---|---|
+| 1 | Rune Rewards Overlay | partly | no screen scan: list mode, one Ctrl+D per reward |
+| 2 | Item Info Overlay | yes | part of the price window |
+| 3 | Selection Wheel | yes | |
+| 4 | Class Ascendancy Picker | no | |
+| 5 | Whiteboard Overlay | partly | boards are pages in the notes window, not drawing over the game; no undo/redo |
+| 6 | In-game Notes | partly | no checklists, no clicks passing through to the game |
+| 7 | Keyboard Layout Overlay | no | we have the hotkey editor, not the keyboard view |
+| 8 | Well of Souls Overlay | partly | no screen scan of the revealed options; ours shows what can be revealed and its value for the build |
+| 9 | Price Checker | partly | no weights, 7-day chart, 20% quality projection, comparing several previews, minimal mode, layout or text size, price preview on Ctrl+C, divine converter, tooltips for socketed runes; a reopened history item loses its filters |
+| 10 | Stash Overlay | no | it counts what the player copies with Ctrl+C, **no screen scanning needed** |
+| 11 | Add Item Trade Link | yes | "save link" in the price check |
+| 12 | Custom Trade Links | yes | |
+| 13 | Economy Overlay | partly | a page in the main window, no overlay; our 7-day risers and fallers are not its "Top 50 Early League Investment" |
+| 14 | Inventory Value Overlay | no | values chosen stash tabs; how it reads them was not checked |
+| 15 | PoE Ninja Heatmap | no | how popular passives are on the tree: poe.ninja does not allow apps to use that data |
+| 16 | Currency Flipping | partly | a page, not an overlay; price gaps from past trades, no liquidity score or verdict |
+| 17 | Quick Upgrade | partly | no better roll of the same unique, no ready or rarity-weighted profiles; ours measures every listing in PoB |
+| 18 | Compare Item | yes | in the price window, measured in PoB |
+| 19 | Community Crafts | no | needs a server |
+| 20 | Instilling Calculator | partly | no values from the stash |
+| 21 | Loot Filter Editor | partly | no scanning of drops, undo/redo, online filters, styling a whole category, Exceptional sockets style, or sound picker (sounds are typed as numbers) |
+| 22 | Ritual Loot Overlay | partly | no screen scan: list mode |
+| 23 | Crafting Simulator | partly | no Force Fracture, manual mod editing, favourites, repeated Chaos trials, granted skills and Perfect Flux, or tutorial; no Omen of Sanctification, Catalysing or Homogenising Exaltation, no alloys beyond poe2db's essence list, no augments that change the item (such as Aldur runes). It does have step replay, branches, the Hinekora's Lock preview, loading your item, and advice on the next step |
+| 24 | Regex Overlay | yes | |
+| 25 | Regex Building | partly | vendor gear, waystones, tablets and relics; no separate campaign builder |
+| 26 | Regex Presets | partly | ready picks for gear and waystones only, and saved slots; no ready picks for tablets or relics |
+| 27 | Speedrun Timer | partly | no hundredths, no 1.0 route with Acts 5 and 6, no online leaderboard |
+| 28 | GGG Build Planner | no | the card only opens GGG's planner: one link |
+| 29 | PoB Import | partly | no search by nickname on poe.ninja (apps may not use that data) |
+| 30 | Campaign Overlay | yes | Acts 1-4 and the interludes |
+| 31 | Service Board | no | needs accounts and a server |
+| 32 | Player Card / Trust | no | needs accounts and a server |
+| 33 | MTX Hideout Downloads | no | |
+| 34 | MultiTool Tips | yes | our toolkit guide |
+| 35 | Favourites | partly | links in groups; no nested folders, and no favourite tools or guides |
+| 36 | Customize UI | partly | dark and light only; no wallpapers, frames, icon sets or tile layout |
+| 37 | Scroll Click | no | turns mouse wheel steps into clicks: check GGG's rules before building it |
+
+Total: 8 yes, 18 partly, 11 no.
+
+### Outside the cards
 
 | MultiTool | Toolkit |
 |---|---|
-| Price Checker: stat ranges, history, pin | yes: filter panel (mouse only, the overlay never takes the keyboard), pin, history, listings |
-| Price Checker: "valuable" rules | yes: the star next to a mod (from its value up) |
-| Price Checker: stat weights, 7-day chart, resizable layout, socket previews | no |
-| Item Info | yes: tier, number of tiers and range of each mod, free prefixes and suffixes, what else can roll with its chance and tiers, all from plain Ctrl+C |
-| Rune Rewards, Ritual Loot (OCR) | without OCR: list mode, one Ctrl+D per reward |
-| Compare Item, Quick Upgrade | yes, measured in PoB |
-| Well of Souls, instilling | yes, with the value for the build |
-| Regex builders and overlay | yes |
-| Campaign, speedrun timer, run history, comparing runs | yes; no online leaderboard |
-| Notes, whiteboard, action wheel, chat hotkeys | yes; whiteboard undo not checked |
-| Economy, investment | yes: GGG's real trades (trend up to 7 days), poe.ninja for uniques |
-| Currency Flipping | yes: price gaps between currencies, past trades only, gold fee not counted |
-| Loot filter editor, price tiers, hourly refresh | yes; no undo/redo, per-tier sound picker, online filters or scanning of drops |
-| Crafting Simulator | yes: rolled values and Divine Orb, quality, catalysts, sockets with augments, Vaal Orb (its odds are not published: random = equal, or pick a result), Hinekora's Lock preview, step replay and branching. No Omen of Sanctification, Catalysing or Homogenising Exaltation (no published numbers or definition), alloys beyond poe2db's essence list, augments that change the item, or repeated Chaos trials. Loads an item copied in game (the player picks when its lines fit several sets of mods) |
-| Custom trade links and favourites | yes: the Links tab, "save link" in the price check |
+| Web: Atlas, Breach, Delirium, Ritual, Expedition, Abyss and Temple trees, Genesis Tree, Atlas Masters | no |
+| Web: Expedition pages (Remnant runes with a rune counter, rumours and Grand Expedition modifiers with a rating of your picks) | no |
+| Web: Trial of the Sekhemas (boons and afflictions, rooms, relics) | no |
+| Web: passive tree and build planners (from scratch, jewels, anoints, weapon sets, .build files, share links) | partly: PoB codes, the loaded build's tree, gear and gems with what-if; no .build files or share links |
+| Web: streamers, vouchers, speedrun leaderboard, community and streamer builds; Discord bot | no: needs accounts or a server |
+| App: about 80 guides by file name (builds, crafting, farming, 1.0 previews; help files and some loose files left out); 2 on the website | 7 short guides |
+| Stash Tab Scroll (mouse wheel), Ctrl+F stash search for the item's base | no |
+| Workspace tabs, searchable settings, pausing an update during a run | no |
 | Settings backup | yes |
-| Passive tree planner | yes; no atlas tree (no data source yet) |
-| GGG build planner links / .build files | no |
-| Stash Overlay, Inventory Value | no: they need screen scanning |
-| Character import, poe.ninja heatmap | no: poe.ninja does not allow apps to use that data; GGG's API is closed to new apps |
-| ~85 guides, 1.0 previews | 7 short guides |
-| Keyboard layout, class picker wheel, themes, wallpapers, tray icon | no (dark and light theme only) |
-| Community crafts, service board, coins, leaderboard | no: they need accounts and a server |
 
-Next, by how much they help in game: undo in the filter editor, GGG build planner files.
+### What could be built, and from what
+
+- **Atlas tree**: RePoE (PoE2, 0.5.5.10) lists `passive_skill_trees/Atlas.json`, also `BrequelTree` and `EndgameMap`
+  (https://repoe-fork.github.io/poe2/passive_skill_trees/). Not opened yet: check the contents, positions and whether
+  the special trees are in it. GGG's poe2-skilltree-export describes only the passive tree.
+- **.build files**: GGG documents the format (https://www.pathofexile.com/developer/docs/game#buildplanner), JSON,
+  "Version 1 (Experimental)", read from `Documents/My Games/Path of Exile 2/BuildPlanner`. The game only imports such
+  files; meta gems are not supported.
+- **Stash Overlay**: the Ctrl+C items we already parse, plus our prices.
+- **Expedition and Sekhemas pages**: their effects need a data source. MultiTool's ratings and texts are its authors'
+  work, so do not copy them from the site.
+- **Screen scans** (rune rewards, Ritual, Well of Souls, drops): allowed once per key press, but they need text
+  recognition (OCR), which we do not have.
+- **No way now**: the passive heatmap and character search (poe.ninja's rules). **Only with a server**: community
+  crafts, service board, player cards, online leaderboard.
+
+Suggested order: (1) quick ones: undo in the filter editor and on boards, checklists in notes, a link to GGG's planner,
+a 7-day chart in the price check; (2) Stash Overlay; (3) .build export; (4) Atlas tree, after checking the data;
+(5) Expedition and Sekhemas pages, once there is a source; (6) Acts 5 and 6, once there is confirmed 1.0 data;
+(7) screen scans.

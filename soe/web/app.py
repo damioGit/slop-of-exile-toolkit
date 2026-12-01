@@ -582,6 +582,21 @@ def prices(names: str = ""):
     return {"status": p.status(), "prices": {n: p.price(n) for n in names.split("|") if n}}
 
 
+@app.get("/api/league")
+def league():
+    from soe.prices import default_prices
+    return default_prices().league_info()
+
+
+@app.post("/api/league")
+def set_league(payload: dict = Body(...)):
+    from soe.prices import ninja
+    try:
+        return ninja.choose_league(payload.get("league"))
+    except ValueError as e:
+        return JSONResponse({"error": str(e)}, status_code=400)
+
+
 @app.get("/api/kb/search")
 def kb_search(q: str, kind: str | None = None, limit: int = 20):
     return session.kb.search(q, kind, limit)
@@ -650,6 +665,13 @@ def pricecheck_rule(payload: dict = Body(...)):
     except ValueError as e:
         return JSONResponse({"error": str(e)}, status_code=400)
     return {"valuable": rules.matches(text)}
+
+
+@app.get("/api/pricecheck/trend")
+def pricecheck_trend(name: str):
+    """The price chart of one item: asked for after the price, which must not wait for it."""
+    from soe.prices import default_prices, economy
+    return {"name": name, "trend": economy.trend(default_prices(), name)}
 
 
 @app.get("/api/pricecheck/history")
@@ -1007,7 +1029,7 @@ def filter_files():
 def filter_settings(payload: dict = Body(...)):
     from soe.lootfilter import service as F
     cfg = F.settings()
-    for k in ("folder", "auto_refresh", "tiers"):
+    for k in ("folder", "auto_refresh", "tiers", "exceptional"):
         if k in payload:
             cfg[k] = payload[k] or (None if k == "folder" else payload[k])
     F.save_settings(cfg)
@@ -1030,7 +1052,14 @@ def filter_blocks(name: str):
 @app.post("/api/filter/edit")
 def filter_edit(payload: dict = Body(...)):
     from soe.lootfilter import service as F
-    return _filter(lambda: F.edit(payload["name"], int(payload["i"]), payload.get("change") or {}))
+    return _filter(lambda: F.edit(payload["name"], int(payload["i"]), payload.get("change") or {},
+                                  bool(payload.get("whole_section"))))
+
+
+@app.post("/api/filter/undo")
+def filter_undo(payload: dict = Body(...)):
+    from soe.lootfilter import service as F
+    return _filter(lambda: F.go_back(payload["name"], bool(payload.get("redo"))))
 
 
 @app.post("/api/filter/test")

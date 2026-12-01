@@ -53,3 +53,20 @@ def test_daily_snapshot(tmp_path):
     assert E.snapshot(p) and not E.snapshot(p)  # once a day
     h = E.history(p, "Divine Orb")
     assert len(h["days"]) == 1 and h["days"][0]["divine"] == 1.0
+
+
+def test_trend_comes_from_the_source_of_the_price(tmp_path, monkeypatch):
+    p = FakePrices(tmp_path)
+    p._idx = {"divine orb": {"name": "Divine Orb", "divine": 1.0, "type": "Currency"},
+              "chaos orb": {"name": "Chaos Orb", "divine": 0.05, "type": "Currency", "source": "GGG exchange"},
+              "temporalis": {"name": "Temporalis", "divine": 30, "type": "UniqueArmours"},
+              "odd": {"name": "Odd", "divine": 1, "type": "Exchange", "source": "GGG exchange"}}
+    ggg = {"Chaos Orb": {"spark": [1, None, 2], "change": 100.0, "span": 12}}
+    monkeypatch.setattr(E, "_ggg_trends", lambda prices: ggg)
+    r = E.trend(p, "Chaos Orb")
+    assert r["source"] == "GGG exchange" and r["unit"] == "divine" and r["points"] == [1, None, 2] and r["span"] == 12
+    r = E.trend(p, "Temporalis")
+    assert r["source"] == "poe.ninja" and r["unit"] == "percent" and r["change"] == 50.0
+    assert [E.trend(p, n) for n in ("Divine Orb", "Odd", "Not an item")] == [None] * 3
+    ggg.clear()  # too few trades on the exchange: poe.ninja's line, and it says so
+    assert E.trend(p, "Chaos Orb")["source"] == "poe.ninja"

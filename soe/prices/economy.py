@@ -101,6 +101,42 @@ def table(prices, typ: str) -> list[dict]:
 
 
 
+_trends: dict = {"key": None, "rows": {}}
+
+
+def _ggg_trends(prices) -> dict:
+    """GGG's trends take over a second to work out, and change once an hour."""
+    from soe.prices.ggg_exchange import Exchange
+
+    key = (str(prices.cache_dir), prices.league, int(time.time()) // 900)
+    if _trends["key"] != key:
+        rows = Exchange(prices.cache_dir, offline=prices.offline).trends(prices.league)
+        _trends.update(key=key, rows=rows)
+    return _trends["rows"]
+
+
+def trend(prices, name: str) -> dict | None:
+    """How the price of one item moved: {"points" (None = too few trades), "unit": "divine" or "percent" (against
+    the first day), "change" in %, "span" in hours, "source"}. From the same source as its price where it can be."""
+    rec = prices.index.get(_norm(name))
+    if not rec or _norm(name) == "divine orb":  # prices are in divine: its own change says nothing here
+        return None
+    if rec.get("source") == "GGG exchange":
+        tr = _ggg_trends(prices).get(rec["name"])
+        if tr:
+            return {"points": tr["spark"], "unit": "divine", "change": tr["change"], "span": tr["span"],
+                    "source": "GGG exchange"}
+    if rec.get("type") not in EXCHANGE_TYPES + UNIQUE_TYPES:
+        return None
+    rows = [r for r in table(prices, rec["type"]) if _norm(r["name"]) == _norm(name) and r["spark"]]
+    if not rows:
+        return None
+    r = min(rows, key=lambda x: abs(x["divine"] - rec["divine"]))  # a unique's variants: the one the price is from
+    if sum(v is not None for v in r["spark"]) < 2 or r["change"] is None:
+        return None
+    return {"points": r["spark"], "unit": "percent", "change": r["change"], "span": 168, "source": "poe.ninja"}
+
+
 def _fmt(prices, div: float | None) -> str:
     ex, ch = prices.rates.get("exalted"), prices.rates.get("chaos")
     if div is not None and ex and div * ex < 0.95:

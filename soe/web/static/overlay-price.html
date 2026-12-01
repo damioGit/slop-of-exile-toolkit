@@ -145,6 +145,7 @@ function renderPrice(p) {
     if (p.link) h += ` · <a href="#" data-link="${esc(p.link)}">${T("open on trade", "otwórz na trade")}</a> · <a href="#" data-save="${esc(p.link)}">${T("save link", "zapisz link")}</a>`;
   }
   h += `</div>`;
+  if (p.name) h += `<div id="trend" data-name="${esc(p.name)}">${trendHtml(p.name)}</div>`;
   if (p.listings && p.listings.length)
     h += `<div class="chips">${p.listings.slice(0, 8).map(l => `<span class="chip" title="${l.ilvl ? "ilvl " + l.ilvl : ""}">${esc(l.price)}</span>`).join("")}</div>`;
   if (p.unknown_mods && p.unknown_mods.length)
@@ -152,6 +153,33 @@ function renderPrice(p) {
   if (p.source === "trade" && p.found && p.listings && p.listings.length && !p.text)
     h += `<div class="warn">${T("Listings without a price in divine; check them on the site.", "Oferty bez ceny w divine; sprawdź na stronie.")}</div>`;
   return h;
+}
+
+// ---- the price over the last days
+const trends = {};  // item name -> its trend, or null
+function trendHtml(name) {
+  const tr = name && trends[name];
+  if (!tr) return "";
+  const w = 300, h = 54, n = tr.points.length - 1 || 1;
+  const pts = tr.points.map((v, i) => [i, v]).filter(p => p[1] != null);
+  const ys = pts.map(p => p[1]), lo = Math.min(...ys), hi = Math.max(...ys), range = hi - lo || 1;
+  const line = pts.map(([i, v]) => `${(i / n * (w - 4) + 2).toFixed(1)},${(h - 3 - (v - lo) / range * (h - 6)).toFixed(1)}`).join(" ");
+  const days = tr.span / 24, long = days >= 2 ? `${Math.round(days)} ${T("days", "dni")}` : `${Math.round(tr.span)} ${T("hours", "godz.")}`;
+  const val = v => tr.unit === "percent" ? signed(v) : v >= 1 ? v.toFixed(1) + " div" : v.toPrecision(2) + " div";
+  return `<svg viewBox="0 0 ${w} ${h}" style="display:block;width:100%;height:${h}px;margin-top:6px" preserveAspectRatio="none" aria-hidden="true">
+      <polyline fill="none" stroke="var(${tr.change >= 0 ? "--good" : "--bad"})" stroke-width="1.6" vector-effect="non-scaling-stroke" points="${line}"/></svg>
+    <div class="src"><b class="${pctClass(tr.change)}">${signed(tr.change)}</b> ${T("over", "przez")} ${long} · ${T("lowest", "najniżej")} ${val(lo)} · ${T("highest", "najwyżej")} ${val(hi)}${tr.unit === "percent" ? " " + T("(against the first day)", "(względem pierwszego dnia)") : ""} · ${esc(tr.source)}</div>`;
+}
+async function loadTrend(name) {
+  if (!name) return;
+  if (!(name in trends)) {
+    trends[name] = null;
+    try { trends[name] = (await (await fetch("/api/pricecheck/trend?name=" + encodeURIComponent(name))).json()).trend; }
+    catch (e) { delete trends[name]; return; }
+    setTimeout(() => { delete trends[name]; }, 900000);
+  }
+  const box = document.getElementById("trend");
+  if (box && box.dataset.name === name) { box.innerHTML = trendHtml(name); fit(); }
 }
 
 function renderBuild(b) {
@@ -381,6 +409,7 @@ async function show(promise, keepFilters) {
     cur = res;
     if (!keepFilters) { search = startSearch(res.options); filtersOpen = false; rollShown = null; rollsOpen = false; rollSide = ""; }
     render(res);
+    if (res.price) loadTrend(res.price.name);
   } catch (e) {
     if (no !== showNo) return;
     out.innerHTML = `<div class="empty err">${esc(T("The app is not responding: ", "Aplikacja nie odpowiada: ") + e)}</div>`;

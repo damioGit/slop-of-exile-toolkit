@@ -77,6 +77,23 @@ def _age(ts: float | None) -> str | None:
     return t(f"{s / 86400:.0f} days ago", f"{s / 86400:.0f} dni temu")
 
 
+def price_ages() -> dict:
+    """How old the prices in use are, per source. Files starting with "_" (the note that poe.ninja refused us, the
+    league) are not prices: counted as such, a refused source looked freshly updated."""
+    from soe.prices.ggg_exchange import Exchange
+    from soe.prices.ninja import default_prices
+
+    p = default_prices()
+    folder = p._file("exchange", "x").parent
+    ninja = max((f.stat().st_mtime for f in folder.glob("*.json") if f.name[0] != "_"), default=None)
+    hour = max(Exchange(p.cache_dir, offline=True)._files(), default=None)
+    ggg = hour + 3600 if hour else None  # a file is named after the hour's start
+    late = lambda at: not at or time.time() - at > 6 * 3600
+    blocked = p.blocked()
+    return {"league": p.league, "ggg": _age(ggg), "ggg_old": late(ggg), "ninja": _age(ninja), "ninja_old": late(ninja),
+            "ninja_blocked": blocked, "old": late(ggg) or (late(ninja) and not blocked)}
+
+
 class Updater:
     def __init__(self):
         self.lock = threading.Lock()
@@ -129,8 +146,7 @@ class Updater:
             except (OSError, ValueError):
                 pass
         stale = sum(1 for t in fetched if time.time() - t > poe2db.TTL)
-        prices = sorted((ROOT / "data" / "prices").rglob("*.json")) if (ROOT / "data" / "prices").exists() else []
-        newest_price = max((p.stat().st_mtime for p in prices), default=None)
+        prices = price_ages()
         commit = _git("rev-parse", "--short", "HEAD")
         return {
             "pob": {"pinned": pinned, "installed": pob_ok},
@@ -139,7 +155,7 @@ class Updater:
                    and str(kb_meta.get("schema")) == str(SCHEMA_VERSION)},
             "poe2db": {"pages": len(fetched), "stale": stale, "oldest": _age(min(fetched)) if fetched else None,
                        "newest": _age(max(fetched)) if fetched else None},
-            "prices": {"updated": _age(newest_price), "old": not newest_price or time.time() - newest_price > 6 * 3600},
+            "prices": prices,
             "app": {"commit": commit, "git": commit is not None, "source": update_source(),
                     "auto": bool(settings().get("auto_update_app", True))},
         }

@@ -3,6 +3,8 @@ import io
 import json
 import urllib.error
 
+import pytest
+
 from soe.prices import ninja
 
 
@@ -42,3 +44,68 @@ def test_league_etag_and_backoff(tmp_path, monkeypatch):
     assert p.blocked() and json.loads((tmp_path / "_blocked.json").read_text())["code"] == 403
     p._load("exchange", "Runes")  # while blocked: no request at all
     assert len(calls) == n + 1
+
+
+def test_player_picks_the_league(tmp_path, monkeypatch):
+    import gzip
+    import time
+
+    from soe.prices import pricecheck as pc
+
+    monkeypatch.delenv("SOE_LEAGUE", raising=False)
+    monkeypatch.setenv("SOE_PRICES_DIR", str(tmp_path))
+    monkeypatch.setenv("SOE_PRICES_OFFLINE", "1")
+    monkeypatch.setenv("SOE_PRICE_SETTINGS", str(tmp_path / "user" / "prices.json"))
+    monkeypatch.setattr(ninja, "_default", None)
+    (tmp_path / "cx").mkdir()
+    names = ["New"] * 5 + ["Old"] * 2 + ["Standard"] * 9 + ["HC New"] * 8 + ["Friends (PL12)"] * 9
+    (tmp_path / "cx" / "3600.json.gz").write_bytes(gzip.compress(json.dumps(
+        {"markets": [{"league": n} for n in names]}).encode()))
+    state = {"league": "Old", "id": "old", "at": time.time() - 9 * 86400, "ids": {"New": "newid"}}
+    (tmp_path / "_league.json").write_text(json.dumps(state))
+
+    old = ninja.default_prices()
+    info = old.league_info()
+    assert info["league"] == "Old" and not info["chosen"] and info["busier"] == "New"
+    with pytest.raises(ValueError):
+        ninja.choose_league("No such league")
+    info = ninja.choose_league("New")
+    p = ninja.default_prices()
+    assert p is not old and info["chosen"] and info["busier"] is None and (p.league, p.league_id) == ("New", "newid")
+    monkeypatch.setattr(ninja, "_default", None)  # the next start
+    assert ninja.default_prices().league == "New"
+    assert ninja.choose_league(None)["league"] == "Old"
+
+    (tmp_path / "_league.json").write_text(json.dumps({**state, "at": time.time()}))
+    assert ninja.default_prices().league_info()["busier"] is None  # poe.ninja answered recently: trust it
+
+    # a price from one league is never shown in another
+    seen = []
+    monkeypatch.setattr(pc, "_ninja", lambda item, prices: seen.append(prices.league) or {"text": prices.league, "divine": 1})
+    text = "Item Class: Stackable Currency\nRarity: Currency\nLeague Test Orb\n--------\nStack Size: 1/20"
+    assert pc.check(text, use_trade=False)["price"]["text"] == "Old"
+    ninja.choose_league("New")
+    assert pc.check(text, use_trade=False)["price"]["text"] == "New" and seen == ["Old", "New"]
+    monkeypatch.setattr(ninja, "_default", None)
+
+
+def test_price_status_is_not_fooled_by_the_refusal_note(tmp_path, monkeypatch):
+    import os
+    import time
+
+    from soe.pipeline import autoupdate
+
+    monkeypatch.setenv("SOE_PRICES_DIR", str(tmp_path))
+    monkeypatch.setattr(ninja, "_default", None)
+    folder = tmp_path / "Test_League"
+    folder.mkdir()
+    (folder / "exchange-Currency.json").write_text("{}")
+    os.utime(folder / "exchange-Currency.json", (time.time() - 3 * 86400,) * 2)
+    (tmp_path / "_blocked.json").write_text(json.dumps({"until": time.time() + 3600}))
+    r = autoupdate.price_ages()
+    assert r["ninja_old"] and r["ninja_blocked"] and r["ggg"] is None and r["old"]
+    (tmp_path / "cx").mkdir()
+    (tmp_path / "cx" / f"{int(time.time()) // 3600 * 3600 - 3600}.json.gz").write_bytes(b"")
+    r = autoupdate.price_ages()  # GGG's prices are fresh; the player can do nothing about the refusal
+    assert not r["ggg_old"] and r["ninja_old"] and not r["old"]
+    monkeypatch.setattr(ninja, "_default", None)

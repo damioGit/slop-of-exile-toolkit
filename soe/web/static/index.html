@@ -321,6 +321,8 @@ button.basebtn small { display: block; color: var(--muted); font-size: 12px; }
 <main>
   <details class="panel" id="dataPanel">
     <summary><b data-pl="Dane i aktualizacje">Data and updates</b> <span id="dataBadge" class="small"></span></summary>
+    <div class="row" style="margin-top:8px"><label for="leagueSel"><span data-pl="Liga dla cen">League for prices</span></label> <select id="leagueSel"></select></div>
+    <p class="small" id="leagueNote"></p>
     <div id="dataBody" style="margin-top:8px"><span class="busy"></span></div>
   </details>
   <details class="panel" id="loadPanel">
@@ -1492,7 +1494,24 @@ refreshBadge().then(render).catch(() => render());
 dataStatus();
 
 // ---------------------------------------------------------------- data status and updates
-let dataTimer = null;
+let dataTimer = null, league = null;
+async function leagueStatus() {
+  try { league = await api("/api/league"); } catch (e) { return; }
+  const rows = league.leagues.filter(r => r.markets >= 5 || r.name === league.league);
+  if (league.chosen && !rows.some(r => r.name === league.league)) rows.unshift({name: league.league, markets: 0});
+  $("#leagueSel").innerHTML = `<option value="">${T("Automatic", "Automatycznie")}${league.chosen ? "" : ` (${esc(league.league)})`}</option>` +
+    rows.map(r => `<option value="${esc(r.name)}" ${league.chosen && r.name === league.league ? "selected" : ""}>${esc(r.name)} · ${T("trading pairs", "par w handlu")}: ${r.markets}</option>`).join("");
+  $("#leagueNote").innerHTML = league.busier ? `<span class="neg">!</span> ${T(`The automatic league (${esc(league.league)}) was last checked on ${league.checked || "?"}, and ${esc(league.busier)} trades more now. Pick the league you play in.`,
+      `Automatyczna liga (${esc(league.league)}) była ostatnio sprawdzana ${league.checked || "?"}, a teraz więcej handlu jest w ${esc(league.busier)}. Wybierz ligę, w której grasz.`)}`
+    : `<span class="muted">${T("All prices in the toolkit are from this league.", "Wszystkie ceny w toolkicie są z tej ligi.")}</span>`;
+}
+$("#leagueSel").onchange = async e => {
+  try {
+    await api("/api/league", {body: {league: e.target.value || null}});
+    state.cache = {}; state.overview = null;
+    await leagueStatus(); await refreshBadge(); render(); dataStatus();
+  } catch (err) { toast(T("Error: ", "Błąd: ") + err.message); leagueStatus(); }
+};
 async function dataStatus() {
   let s;
   try { s = await api("/api/data_status"); } catch (e) {
@@ -1502,6 +1521,8 @@ async function dataStatus() {
   }
   const ok = (good, text) => `<span class="${good ? "pos" : "neg"}">${good ? "✓" : "!"}</span> ${text}`;
   const u = s.updater;
+  await leagueStatus();
+  if (league && league.busier) { s.ok = false; s.todo = [...s.todo, T("check the league for prices", "sprawdź ligę dla cen")]; }
   $("#dataBadge").innerHTML = u.running ? `<span class="busy"></span> ${esc(u.step || T("updating", "aktualizuję"))}…`
     : s.ok ? `<span class="pos">${T("· all up to date", "· wszystko aktualne")}</span>` : `<span class="neg">· ${esc(s.todo.join(", "))}</span>`;
   $("#dataDot").innerHTML = u.running ? `<span class="busy"></span>` : s.ok ? "✓" : `<span class="bad" style="padding:0">!</span>`;
@@ -1513,7 +1534,9 @@ async function dataStatus() {
     ["Path of Building", ok(s.pob.installed && !s.pob.update, `${esc(s.pob.pinned || "?")}${s.pob.latest ? ` (${T("latest on GitHub", "najnowsze na GitHubie")}: ${esc(s.pob.latest)})` : ""}`)],
     [T("Knowledge base", "Baza wiedzy"), ok(s.kb.matches, s.kb.pob_version ? T(`from PoB ${esc(s.kb.pob_version)}, tree ${esc(s.kb.tree)}, built ${esc(s.kb.built_at)}`, `z PoB ${esc(s.kb.pob_version)}, drzewko ${esc(s.kb.tree)}, zbudowana ${esc(s.kb.built_at)}`) : T("missing", "brak"))],
     [T("Mods, weights, essences (poe2db)", "Mody, wagi, esencje (poe2db)"), ok(s.poe2db.pages && !s.poe2db.stale, s.poe2db.pages ? T(`${s.poe2db.pages} pages, fetched ${esc(s.poe2db.oldest)}${s.poe2db.stale ? `, ${s.poe2db.stale} old` : ""}`, `${s.poe2db.pages} stron, pobrane ${esc(s.poe2db.oldest)}${s.poe2db.stale ? `, ${s.poe2db.stale} starych` : ""}`) : T("missing", "brak"))],
-    [T("Prices (poe.ninja)", "Ceny (poe.ninja)"), ok(!s.prices.old, s.prices.updated ? `${T("fetched", "pobrane")} ${esc(s.prices.updated)}` : T("not fetched yet", "jeszcze nie pobrane"))],
+    [T("Currency prices (GGG exchange)", "Ceny walut (giełda GGG)"), ok(!s.prices.ggg_old, s.prices.ggg ? `${T("trades up to", "transakcje do")}: ${esc(s.prices.ggg)}` : T("not fetched yet", "jeszcze nie pobrane"))],
+    [T("Unique prices (poe.ninja)", "Ceny unikatów (poe.ninja)"), ok(!s.prices.ninja_old, (s.prices.ninja ? `${T("fetched", "pobrane")} ${esc(s.prices.ninja)}` : T("none for this league", "brak dla tej ligi")) +
+      (s.prices.ninja_blocked ? `. ${T("poe.ninja refuses the app's requests for now; it asks again after a few hours. Until then uniques without a saved price are looked up on trade in the price check.", "poe.ninja na razie odrzuca zapytania aplikacji; spróbuje ponownie za kilka godzin. Do tego czasu wycena szuka unikatów bez zapisanej ceny na trade.")}` : ""))],
     [T("Crafting rules (poe2db)", "Zasady craftingu (poe2db)"), s.rules.checked_items ? ok(!s.rules.changes.length, s.rules.changes.length
         ? T(`${s.rules.changes.length} changes since the last check: Forge routes may be outdated`, `${s.rules.changes.length} zmian od ostatniego sprawdzenia: drogi w Kuźni mogą być nieaktualne`)
         : T(`${s.rules.checked_items} orbs, omens and bones work as the Forge assumes`, `${s.rules.checked_items} orbów, omenów i kości działa tak, jak zakłada Kuźnia`) + (s.rules.checked ? ` (${T("checked", "sprawdzone")} ${esc(s.rules.checked)})` : ""))

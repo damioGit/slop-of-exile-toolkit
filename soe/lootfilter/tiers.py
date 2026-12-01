@@ -33,6 +33,25 @@ DEFAULT_TIERS = [
 ]
 
 
+# Exceptional bases have one socket more than a normal base of their kind (PoB's limit, 4 or 3, also counts the one
+# from corruption). Only class names seen in real filters: a name the game does not know could break the filter.
+EXCEPTIONAL = {3: ["Body Armours", "Bows", "Crossbows", "Quarterstaves", "Staves", "Two Hand Maces"],
+               2: ["Helmets", "Gloves", "Boots", "Shields", "Bucklers", "Foci", "Wands", "Sceptres", "Spears", "One Hand Maces"]}
+EXCEPTIONAL_STYLE = {
+    "SetFontSize": [42], "SetTextColor": [255, 255, 255, 255], "SetBorderColor": [90, 220, 190, 255],
+    "SetBackgroundColor": [12, 74, 66, 240], "PlayAlertSound": [2, 200], "PlayEffect": ["Cyan"],
+    "MinimapIcon": [1, "Cyan", "Hexagon"]}
+
+
+def _exceptional() -> list[str]:
+    style = [f"  {k} " + " ".join(str(x) for x in v) for k, v in EXCEPTIONAL_STYLE.items()]
+    lines = []
+    for n, classes in EXCEPTIONAL.items():
+        lines += [f"Show # SoE exceptional sockets ({n}+)", "  Corrupted False", "  Rarity <= Rare", f"  Sockets >= {n}",
+                  f"  Class == {_q(classes)}", *style, ""]
+    return lines
+
+
 def _values(prices, typ: str) -> dict[str, float]:
     kind = "exchange" if typ in EXCHANGE_TYPES else "stash"
     data = prices._load(kind, typ) or {}
@@ -77,7 +96,7 @@ def _q(names: list[str]) -> str:
     return " ".join('"' + n.replace('"', "") + '"' for n in names)
 
 
-def section(prices, tiers: list[dict] | None = None) -> tuple[str, dict]:
+def section(prices, tiers: list[dict] | None = None, exceptional: bool = False) -> tuple[str, dict]:
     a = assign(prices, tiers)
     lines = [BEGIN, f"# poe.ninja, league {prices.league}, {time.strftime('%Y-%m-%d %H:%M')}. "
                     "Edit the tiers in the toolkit, not here.", ""]
@@ -92,6 +111,8 @@ def section(prices, tiers: list[dict] | None = None) -> tuple[str, dict]:
         if uni:
             lines += [f"Show # SoE tier {t['id']}: uniques worth {t['min_divine']}+ div (best unique on the base)",
                       "  Rarity == Unique", f"  BaseType == {_q(uni)}", *style, ""]
+    if exceptional:
+        lines += _exceptional()
     lines.append(END)
     return "\n".join(lines), {"tiers": counts, "league": prices.league}
 

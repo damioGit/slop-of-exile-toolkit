@@ -127,6 +127,20 @@ class Exchange:
                     out[int(p.name.split(".")[0])] = p
         return out
 
+    def leagues(self) -> list[dict]:
+        """[{"name", "markets"}] with trades in the newest saved hour, busiest first (official data, no request)."""
+        files = self._files()
+        if not files:
+            return []
+        n: dict[str, int] = defaultdict(int)
+        try:
+            for m in _read(files[max(files)]).get("markets", []):
+                if m.get("league"):
+                    n[m["league"]] += 1
+        except (OSError, ValueError, EOFError):
+            return []
+        return [{"name": k, "markets": v} for k, v in sorted(n.items(), key=lambda kv: -kv[1])]
+
     def _save(self, ts: int, d: dict) -> None:
         self.dir.mkdir(parents=True, exist_ok=True)
         tmp = self.dir / f"{ts}.tmp"

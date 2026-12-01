@@ -82,6 +82,7 @@ def defaults(league: str) -> list[dict]:
     return [
         {"title": t("Official trade", "Oficjalny trade"), "url": f"https://www.pathofexile.com/trade2/search/poe2/{lg}"},
         {"title": t("Bulk exchange", "Wymiana hurtowa"), "url": f"https://www.pathofexile.com/trade2/exchange/poe2/{lg}"},
+        {"title": t("GGG build planner", "Planer buildów GGG"), "url": "https://pathofexile2.com/my-account/builds"},
         {"title": "poe2db", "url": "https://poe2db.tw/us/"},
         {"title": "PoE2 Wiki", "url": "https://www.poe2wiki.net/"},
         {"title": "poe.ninja", "url": "https://poe.ninja/poe2/economy"},

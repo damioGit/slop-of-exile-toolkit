@@ -86,10 +86,11 @@ class Prices:
                 raise OSError("offline")
             leagues, _ = _get(f"{API}/economy/leagues")  # first entry = the current challenge league
             first = leagues[0] if leagues else {}
+            ids = {x["name"]: x["id"] for x in leagues if x.get("name") and x.get("id")}
             self._league = first.get("name") or "Standard"
             self._league_id = first.get("id") or self._league
             cached.parent.mkdir(parents=True, exist_ok=True)
-            cached.write_text(json.dumps({"league": self._league, "id": self._league_id, "at": time.time()}),
+            cached.write_text(json.dumps({"league": self._league, "id": self._league_id, "at": time.time(), "ids": ids}),
                               encoding="utf-8")
         except Exception as e:
             self._note_refusal(e)
@@ -102,7 +103,29 @@ class Prices:
     def league_id(self) -> str:
         """The league as poe.ninja's economy endpoints want it (the id from /economy/leagues)."""
         name = self.league
+        if self._league_pinned:  # picked by the player: its id from the last list poe.ninja gave us
+            return (self._league_file().get("ids") or {}).get(name) or name
         return getattr(self, "_league_id", None) or name
+
+    def _league_file(self) -> dict:
+        try:
+            return json.loads((self.cache_dir / "_league.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+
+    def league_info(self) -> dict:
+        """The league in use, the ones that trade now (GGG's exchange data) and a warning when the automatic choice
+        is old and another public league trades more."""
+        from soe.prices.ggg_exchange import Exchange
+
+        rows = Exchange(self.cache_dir, offline=True).leagues()
+        name, at = self.league, self._league_file().get("at") or 0
+        main = next((r for r in rows if not re.search(r"\(PL\d+\)|^(HC|SSF|Standard|Hardcore)\b", r["name"])), None)
+        now = next((r["markets"] for r in rows if r["name"] == name), 0)
+        old = not self._league_pinned and time.time() - at > 2 * 86400
+        return {"league": name, "chosen": self._league_pinned, "leagues": rows,
+                "checked": time.strftime("%Y-%m-%d", time.localtime(at)) if at and not self._league_pinned else None,
+                "busier": main["name"] if old and main and main["name"] != name and main["markets"] > now else None}
 
     # ---- being a good client ----------------------------------------------------------
     def _block_file(self) -> Path:
@@ -266,9 +289,38 @@ class Prices:
 _default: Prices | None = None
 
 
+def _settings_file() -> Path:
+    return Path(os.environ.get("SOE_PRICE_SETTINGS") or CACHE.parent / "user" / "prices.json")
+
+
+def chosen_league() -> str | None:
+    """The league the player picked (None = the one poe.ninja lists first)."""
+    try:
+        name = json.loads(_settings_file().read_text(encoding="utf-8")).get("league")
+        return name if isinstance(name, str) and name else None
+    except (OSError, ValueError, AttributeError):
+        return None
+
+
+def choose_league(name: str | None) -> dict:
+    global _default
+    if os.environ.get("SOE_LEAGUE"):
+        raise ValueError("the league is set by SOE_LEAGUE")
+    p = default_prices()
+    if name and name not in [r["name"] for r in p.league_info()["leagues"]]:
+        raise ValueError(f"no trades in the league {name!r}")
+    f = _settings_file()
+    f.parent.mkdir(parents=True, exist_ok=True)
+    tmp = f.with_suffix(".tmp")
+    tmp.write_text(json.dumps({"league": name or None}, ensure_ascii=False), encoding="utf-8")
+    os.replace(tmp, f)
+    _default = None  # a new object: a price index still being built for the old league cannot end up in this one
+    return default_prices().league_info()
+
+
 def default_prices() -> Prices:
     global _default
     if _default is None:
-        _default = Prices(offline=os.environ.get("SOE_PRICES_OFFLINE") == "1",
+        _default = Prices(league=os.environ.get("SOE_LEAGUE") or chosen_league(), offline=os.environ.get("SOE_PRICES_OFFLINE") == "1",
                           cache_dir=Path(os.environ["SOE_PRICES_DIR"]) if os.environ.get("SOE_PRICES_DIR") else CACHE)
     return _default

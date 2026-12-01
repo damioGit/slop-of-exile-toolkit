@@ -27,6 +27,7 @@ os.environ["SOE_FILTER_SETTINGS"] = os.path.join(tempfile.mkdtemp(prefix="soe-fi
 os.environ["SOE_DESKTOP_SETTINGS"] = os.path.join(tempfile.mkdtemp(prefix="soe-desk-"), "desktop.json")
 os.environ["SOE_LINKS_FILE"] = os.path.join(tempfile.mkdtemp(prefix="soe-links-"), "links.json")
 os.environ["SOE_PRICE_RULES"] = os.path.join(tempfile.mkdtemp(prefix="soe-rules-"), "price_rules.json")
+os.environ["SOE_PRICE_SETTINGS"] = os.path.join(tempfile.mkdtemp(prefix="soe-league-"), "prices.json")
 os.environ["SOE_LAST_BUILD"] = os.path.join(tempfile.mkdtemp(prefix="soe-last-"), "last_session.json")
 
 

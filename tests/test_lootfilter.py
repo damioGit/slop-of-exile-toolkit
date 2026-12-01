@@ -1,5 +1,7 @@
 import json
 
+import pytest
+
 from soe.items.parse import parse
 from soe.lootfilter import service as S, tiers as T
 from soe.lootfilter.filterfile import FilterFile
@@ -130,3 +132,77 @@ def test_tiers_section_and_copy(tmp_path, monkeypatch):
     again = FilterFile(copy.read_text(encoding="utf-8"))
     assert again.blocks[-1].kind == "Hide" and copy.read_text(encoding="utf-8").count(T.BEGIN) == 1
     assert T.strip(copy.read_text(encoding="utf-8")).startswith("####")
+
+
+def _folder(tmp_path, monkeypatch, **cfg):
+    monkeypatch.setattr(S, "SETTINGS", tmp_path / "lf.json")
+    monkeypatch.setattr(S, "_undo", {})
+    (tmp_path / "lf.json").write_text(json.dumps({"folder": str(tmp_path), **cfg}), encoding="utf-8")
+
+
+def test_undo_keeps_new_prices_and_outside_changes(tmp_path, monkeypatch):
+    _folder(tmp_path, monkeypatch)
+    (tmp_path / "mine.filter").write_text(FILTER, encoding="utf-8")
+    S.make_copy("mine", FakePrices())
+    name, copy = "mine (SoE)", tmp_path / "mine (SoE).filter"
+    last = len(S.summary(name)["blocks"]) - 1
+    r = S.edit(name, last, {"kind": "Hide"})
+    assert (r["undo"], r["redo"]) == (1, 0)
+    assert S.edit(name, last, {})["undo"] == 1  # nothing changed, nothing to undo
+
+    class Later(FakePrices):
+        league = "Later League"
+    S.make_copy("mine", Later())  # the hourly refresh between the edit and the undo
+    r = S.go_back(name)
+    text = copy.read_text(encoding="utf-8")
+    assert r["blocks"][-1]["kind"] == "Show" and (r["undo"], r["redo"]) == (0, 1)
+    assert "Later League" in text and "Test League" not in text
+    r = S.go_back(name, redo=True)
+    assert r["blocks"][-1]["kind"] == "Hide" and (r["undo"], r["redo"]) == (1, 0)
+
+    copy.write_text(copy.read_text(encoding="utf-8") + "\n# by hand", encoding="utf-8")
+    assert S.summary(name)["undo"] == 0
+    with pytest.raises(ValueError):
+        S.go_back(name)
+    assert copy.read_text(encoding="utf-8").endswith("# by hand")
+    with pytest.raises(ValueError):
+        S.go_back("mine")  # never the player's own filter
+
+
+def test_edit_whole_section_leaves_price_tiers(tmp_path, monkeypatch):
+    _folder(tmp_path, monkeypatch)
+    (tmp_path / "mine.filter").write_text(FILTER, encoding="utf-8")
+    S.make_copy("mine", FakePrices())
+    before = S.summary("mine (SoE)")["blocks"]
+    own = [b for b in before if not b["soe"]]
+    r = S.edit("mine (SoE)", own[0]["i"], {"SetFontSize": [44]}, whole_section=True)
+    assert all(b["style"]["font"] == 44 for b in r["blocks"] if b["section"] == "Currency" and not b["soe"])
+    assert [b["style"] for b in r["blocks"] if b["soe"]] == [b["style"] for b in before if b["soe"]]
+    assert r["undo"] == 1
+
+
+def test_exceptional_sockets():
+    sec, _ = T.section(FakePrices(), exceptional=True)
+    ff = FilterFile(sec)
+    armour = {"class": "Body Armours", "rarity": "Normal", "sockets": 3, "base": "X"}
+    assert "exceptional" in ff.blocks[ff.match(armour)["block"]].comment
+    for change in ({"sockets": 2}, {"corrupted": True}, {"rarity": "Unique"}):
+        assert ff.match({**armour, **change})["block"] is None
+    assert ff.match({**armour, "class": "Gloves", "sockets": 2})["block"] is not None
+    assert "exceptional" not in T.section(FakePrices())[0]
+
+
+def test_followed_filter_becomes_a_local_copy(tmp_path, monkeypatch):
+    _folder(tmp_path, monkeypatch)
+    d = tmp_path / "OnlineFilters"
+    d.mkdir()
+    (d / "abc123").write_text("#Online Item Filter\n#name:My/../Filter\n#hash:00\n" + FILTER, encoding="utf-8")
+    (d / "plain.filter").write_text(FILTER, encoding="utf-8")  # a local file someone put there
+    f = [x for x in S.files() if x.get("online")]
+    assert [x["name"] for x in f] == ["My..Filter (online)"]
+    r = S.make_copy(f[0]["name"], FakePrices())
+    text = (tmp_path / r["file"]).read_text(encoding="utf-8")
+    assert "#Online Item Filter" not in text and "#hash:" not in text and T.strip(text) == FILTER
+    assert (d / "abc123").read_text(encoding="utf-8").startswith("#Online Item Filter")
+    with pytest.raises(ValueError):
+        S.load("../secret")

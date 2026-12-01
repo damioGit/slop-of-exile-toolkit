@@ -63,6 +63,7 @@ code { font-family: var(--mono); color: var(--gold-2); }
     <div class="card">
       <h3 data-pl="Tiery cenowe">Price tiers</h3>
       <div id="tiers"></div>
+      <label style="display:flex;gap:8px;margin:6px 0"><input type="checkbox" id="exceptional"> <span data-pl="Wyróżnij itemy z dodatkowym gniazdem (nieskorumpowane, nie unikaty)">Highlight items with an extra socket (not corrupted, not unique)</span></label>
       <div class="muted" data-pl="Waluta, omeny, runy, esencje, soul core'y i fragmenty po własnej cenie; unikaty po bazie (najdroższy unikat na tej bazie). Reszta wpada do Twojego filtra.">Currency, omens, runes, essences, soul cores and fragments by their own price; uniques by base (the most valuable unique on that base). Everything else falls through to your filter.</div>
       <button class="btn small" id="saveTiers" style="margin-top:8px" data-pl="Zapisz progi i odśwież kopię">Save the thresholds and refresh the copy</button>
     </div>
@@ -84,6 +85,7 @@ code { font-family: var(--mono); color: var(--gold-2); }
       <select id="view"></select>
       <input type="search" id="q" placeholder="Search conditions: Divine, Rings, Unique…" data-pl-ph="Szukaj w warunkach: Divine, Rings, Unique…" style="flex:1; min-width:180px">
     </div>
+    <div class="row" style="margin-top:8px" id="undoRow" hidden><button class="btn small" id="undo"></button><button class="btn small" id="redo"></button></div>
     <div class="muted" id="editHint" style="margin:6px 0"></div>
     <div class="blocks" id="blocks"></div>
   </div>
@@ -140,6 +142,7 @@ async function loadFiles() {
   $("view").innerHTML = [...copies, ...src].map(f => `<option value="${esc(f.name)}">${esc(f.file)}${f.copy ? " ✎" : ""}</option>`).join("");
   if (copies.length) $("view").value = copies.find(c => c.name.startsWith(F.settings.source || "\u0000"))?.name || copies[0].name;
   $("auto").checked = !!F.settings.auto_refresh;
+  $("exceptional").checked = !!F.settings.exceptional;
   if (F.settings.refreshed) $("copyMsg").textContent = T("Tiers last refreshed: ", "Tiery odświeżone: ") + new Date(F.settings.refreshed * 1000).toLocaleString();
   renderTiers();
   if ($("view").value) loadBlocks();
@@ -161,6 +164,9 @@ async function loadBlocks() {
 }
 
 function renderBlocks() {
+  $("undoRow").hidden = !B.copy;
+  $("undo").textContent = `${T("Undo", "Cofnij")} (${B.undo})`; $("undo").disabled = !B.undo;
+  $("redo").textContent = `${T("Redo", "Ponów")} (${B.redo})`; $("redo").disabled = !B.redo;
   const q = $("q").value.trim().toLowerCase();
   let h = "", sec = null;
   for (const b of B.blocks) {
@@ -186,12 +192,29 @@ function editor(b) {
     ${colorRow("SetTextColor", T("Text", "Tekst"), st.text)}
     ${colorRow("SetBorderColor", T("Border", "Ramka"), st.border)}
     ${colorRow("SetBackgroundColor", T("Background", "Tło"), st.background)}
-    <label><span class="lbl">${T("Sound (id volume)", "Dźwięk (id głośność)")}</span><input type="text" data-ek="PlayAlertSound" value="${esc((st.sound || []).join(" "))}" placeholder="6 300"></label>
+    <label><span class="lbl">${T("Sound, volume", "Dźwięk, głośność")}</span><select data-ek="PlayAlertSound">${sounds(st.sound)}</select>
+      <input type="number" min="0" max="300" data-vol value="${esc((st.sound || [])[1] ?? 300)}" title="${T("volume", "głośność")}" style="width:64px"></label>
     <label><span class="lbl">${T("Beam", "Promień")}</span><select data-ek="PlayEffect">${EFFECTS.map(e => `<option ${st.effect && st.effect[0] === e ? "selected" : ""}>${e}</option>`).join("")}</select></label>
     <label><span class="lbl">${T("Minimap icon", "Ikona na mapie")}</span><input type="text" data-ek="MinimapIcon" value="${esc((st.icon || []).join(" "))}" placeholder="1 Red Star"></label>
-    <div class="row"><button class="btn small primary" data-save="${b.i}">${T("Save", "Zapisz")}</button><span class="muted" id="edMsg"></span></div></div>`;
+    <div class="row"><button class="btn small primary" data-save="${b.i}">${T("Save", "Zapisz")}</button>
+      ${b.section && !b.soe ? `<button class="btn small" data-save="${b.i}" data-all="1" title="${T("Only what you changed here", "Tylko to, co tu zmienisz")}">${T("Apply to the whole section", "Zmień w całej sekcji")} (${B.blocks.filter(x => x.section === b.section && !x.soe).length})</button>` : ""}<span class="muted" id="edMsg"></span></div></div>`;
 }
 
+function sounds(s) {
+  const now = s ? String(s[0]) : "";
+  const ids = Array.from({length: 16}, (_, k) => String(k + 1));
+  if (now && !ids.includes(now)) ids.push(now);  // a sound the list does not know stays as it is
+  return `<option value="">${T("none", "brak")}</option>` + ids.map(k => `<option ${k === now ? "selected" : ""} value="${esc(k)}">${T("Sound", "Dźwięk")} ${esc(k)}</option>`).join("");
+}
+// only what the player changed: a whole section must not get this block's other colours
+function changedOnly(ch, b) {
+  const st = b.style, now = {kind: b.kind, SetFontSize: st.font ? [st.font] : null, SetTextColor: st.text, SetBorderColor: st.border,
+    SetBackgroundColor: st.background, PlayAlertSound: st.sound, PlayEffect: st.effect, MinimapIcon: st.icon};
+  const flat = (k, v) => { v = v ? [].concat(v).map(String) : []; if (k.endsWith("Color") && v.length === 3) v.push("255"); return v.join(" "); };
+  const out = {};
+  for (const [k, v] of Object.entries(ch)) if (flat(k, v) !== flat(k, now[k]) && !(k === "SetFontSize" && !st.font && Number(v[0]) === 32)) out[k] = v;
+  return out;
+}
 function collect(i) {
   const ed = document.querySelector(`[data-ed="${i}"]`);
   const ch = {};
@@ -204,6 +227,7 @@ function collect(i) {
       const v = el.value; ch[k] = [parseInt(v.slice(1, 3), 16), parseInt(v.slice(3, 5), 16), parseInt(v.slice(5, 7), 16), Number(a)];
     } else if (k === "kind") ch.kind = el.value;
     else if (k === "SetFontSize") ch[k] = [Number(el.value)];
+    else if (k === "PlayAlertSound") ch[k] = el.value ? [el.value, Number(ed.querySelector("[data-vol]").value) || 0] : null;
     else ch[k] = el.value.trim() ? el.value.trim().split(/\s+/) : null;
   });
   return ch;
@@ -229,7 +253,7 @@ document.addEventListener("click", async e => {
   const s = e.target.closest("[data-save]");
   if (s) {
     const i = Number(s.dataset.save);
-    try { B = await api("/api/filter/edit", {name: $("view").value, i, change: collect(i)}); renderBlocks(); }
+    try { B = await api("/api/filter/edit", {name: $("view").value, i, change: changedOnly(collect(i), B.blocks.find(x => x.i === i)), whole_section: !!s.dataset.all}); renderBlocks(); }
     catch (err) { $("edMsg").textContent = err.message; }
     return;
   }
@@ -247,10 +271,15 @@ $("mkCopy").onclick = async () => {
     $("copyMsg").innerHTML = `<span class="ok">${T("Saved", "Zapisano")} <code>${esc(r.file)}</code></span> · ${esc(n)} · ${T("In game: Options → Game → Item Filter.", "W grze: Opcje → Gra → Filtr przedmiotów.")}`;
   } catch (e) { $("copyMsg").innerHTML = `<span class="err">${esc(e.message)}</span>`; }
 };
+for (const [id, redo] of [["undo", false], ["redo", true]]) $(id).onclick = async () => {
+  try { B = await api("/api/filter/undo", {name: $("view").value, redo}); open = null; renderBlocks(); }
+  catch (e) { $("editHint").innerHTML = `<span class="err">${esc(e.message)}</span>`; }
+};
 $("auto").onchange = () => api("/api/filter/settings", {auto_refresh: $("auto").checked});
 $("saveTiers").onclick = async () => {
+  const exceptional = $("exceptional").checked;
   const tiers = F.settings.tiers.map((t, i) => ({...t, min_divine: Number(document.querySelector(`[data-tier="${i}"]`).value) || t.min_divine}));
-  F = await api("/api/filter/settings", {tiers});
+  F = await api("/api/filter/settings", {tiers, exceptional});
   $("mkCopy").click();
 };
 document.addEventListener("input", e => { if (e.target.matches("input[type=color]")) e.target.dataset.touched = "1"; });

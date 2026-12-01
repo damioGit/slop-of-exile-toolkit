@@ -20,6 +20,12 @@ body.overlay .bar { cursor: move; }
 .main { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 8px; gap: 6px; }
 .title { background: transparent; border: 0; border-bottom: 1px solid var(--line); color: var(--gold-2); font: 600 15px var(--sans); padding: 2px 0; }
 textarea { flex: 1; min-height: 120px; resize: none; background: var(--bg-2); color: var(--text); border: 1px solid var(--line); border-radius: 4px; padding: 10px; font: 14px/1.5 var(--sans); }
+.list { flex: 1; min-height: 0; overflow-y: auto; background: var(--bg-2); border: 1px solid var(--line); border-radius: 4px; padding: 8px 10px; }
+.list label { display: flex; gap: 8px; align-items: flex-start; padding: 2px 0; cursor: pointer; }
+.list label.done { color: var(--muted); text-decoration: line-through; }
+.list p { margin: 0; min-height: 1.5em; white-space: pre-wrap; overflow-wrap: anywhere; }
+.row { display: flex; gap: 6px; flex-wrap: wrap; }
+.btn:disabled { opacity: .4; cursor: default; }
 .tools { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .sw { width: 20px; height: 20px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; }
 .sw.on { border-color: #fff; }
@@ -46,6 +52,7 @@ if (OVERLAY) { document.body.classList.add("overlay"); document.documentElement.
 const desk = () => { for (const w of [window, window.parent]) { try { if (w.pywebview && w.pywebview.api) return w.pywebview.api; } catch (e) {} } return null; };
 let pages = [], cur = null, saveTimer = null, status = "";
 const COLORS = ["#e7cf95", "#ffffff", "#e0675d", "#6cc28a", "#7fa9de", "#c58adf", "#e2b14a"];
+let boardStep = null;  // undo and redo of the open board
 let pen = {color: COLORS[0], size: 3, erase: false};
 
 async function api(path, body) {
@@ -60,23 +67,73 @@ function renderBar() {
   const c = $("close"); if (c) c.onclick = () => { const d = desk(); if (d) d.hide("notes"); };
 }
 
+let unsaved = null;
 function queueSave(get) {
   clearTimeout(saveTimer);
-  status = T("…", "…"); $("st").textContent = status;
-  saveTimer = setTimeout(async () => {
-    const r = await api("/api/notes", get());
-    status = r.error ? r.error : T("saved", "zapisane");
-    const p = pages.find(x => x.id === r.id); if (p) p.title = r.title;
-    renderBar();
-  }, 600);
+  unsaved = get;
+  status = "…"; $("st").textContent = status;
+  saveTimer = setTimeout(flush, 600);
+}
+// also before another page opens: saved later, the change would be lost or land in that other page
+async function flush() {
+  clearTimeout(saveTimer);
+  if (!unsaved) return;
+  const body = unsaved();
+  unsaved = null;
+  const r = await api("/api/notes", body);
+  status = r.error ? r.error : T("saved", "zapisane");
+  const p = pages.find(x => x.id === r.id); if (p) p.title = r.title;
+  renderBar();
+}
+
+// checklists are plain lines of the note: "[ ] buy a ring", "[x] done"
+const ITEM = /^(\s*(?:[-*] )?)\[([ xX])\] ?(.*)$/;
+const ticking = new Set();  // pages shown as a list to tick
+const getText = () => ({id: cur.id, kind: "text", title: $("tt").value, text: cur.text || ""});
+
+function renderTicks() {
+  const lines = (cur.text || "").split("\n"), n = lines.filter(x => ITEM.test(x)).length;
+  $("main").innerHTML = `<input class="title" id="tt" value="${esc(cur.title)}">
+    <div class="list">${lines.map((x, i) => {
+      const m = x.match(ITEM);
+      return m ? `<label class="${m[2] === " " ? "" : "done"}"><input type="checkbox" data-tick="${i}" ${m[2] === " " ? "" : "checked"}> <span>${esc(m[3])}</span></label>` : `<p>${esc(x)}</p>`;
+    }).join("")}</div>
+    <div class="row"><button class="btn" id="edit">${T("Edit the text", "Edytuj tekst")}</button>
+      <button class="btn" id="untick">${T("Untick all", "Odznacz wszystko")}</button>
+      <span class="muted">${lines.filter(x => (x.match(ITEM) || [])[2] > " ").length} / ${n}</span></div>`;
+  $("tt").oninput = () => { cur.title = $("tt").value; queueSave(getText); };
+  $("edit").onclick = () => { ticking.delete(cur.id); renderText(); };
+  const put = (i, on) => { lines[i] = lines[i].replace(ITEM, (_, a, b, c) => `${a}[${on ? "x" : " "}] ${c}`); };
+  const done = () => { cur.text = lines.join("\n"); const top = document.querySelector(".list").scrollTop; renderTicks(); document.querySelector(".list").scrollTop = top; queueSave(getText); };
+  $("untick").onclick = () => { lines.forEach((x, i) => put(i, false)); done(); };
+  document.querySelectorAll("[data-tick]").forEach(el => { el.onchange = () => { put(Number(el.dataset.tick), el.checked); done(); }; });
+}
+
+// every chosen line (or the one with the cursor) becomes something to tick
+function makeItems() {
+  const x = $("tx"), v = x.value;
+  const a = v.lastIndexOf("\n", x.selectionStart - 1) + 1;
+  let b = v.indexOf("\n", Math.max(x.selectionEnd - (x.selectionEnd > x.selectionStart ? 1 : 0), a));
+  if (b < 0) b = v.length;
+  const text = v.slice(a, b).split("\n").map(l => ITEM.test(l) ? l : "[ ] " + l).join("\n");
+  x.value = v.slice(0, a) + text + v.slice(b);
+  x.focus();
+  x.setSelectionRange(a + text.length, a + text.length);
+  x.oninput();
 }
 
 function renderText() {
+  if (ticking.has(cur.id)) return renderTicks();
   $("main").innerHTML = `<input class="title" id="tt" value="${esc(cur.title)}">
     <textarea id="tx" placeholder="${T("Build notes, trade lists, what to do next league…", "Notatki do buildu, listy do kupienia, plan na następną ligę…")}">${esc(cur.text || "")}</textarea>
-    <div class="row"><button class="btn" id="del">${T("Delete page", "Usuń stronę")}</button></div>`;
-  const get = () => ({id: cur.id, kind: "text", title: $("tt").value, text: $("tx").value});
-  $("tx").oninput = $("tt").oninput = () => queueSave(get);
+    <div class="row"><button class="btn" id="mk">${T("+ Thing to tick", "+ Do odhaczenia")}</button>
+      <button class="btn" id="tick">${T("Tick list", "Odhaczaj")}</button>
+      <button class="btn" id="del">${T("Delete page", "Usuń stronę")}</button></div>`;
+  const canTick = () => { $("tick").disabled = !$("tx").value.split("\n").some(l => ITEM.test(l)); };
+  $("tx").oninput = $("tt").oninput = () => { cur.text = $("tx").value; cur.title = $("tt").value; canTick(); queueSave(getText); };
+  $("mk").onclick = makeItems;
+  $("tick").onclick = () => { ticking.add(cur.id); renderTicks(); };
+  canTick();
   $("del").onclick = del;
 }
 
@@ -85,28 +142,50 @@ function renderBoard() {
     <div class="tools">${COLORS.map(c => `<span class="sw ${c === pen.color && !pen.erase ? "on" : ""}" data-c="${c}" style="background:${c}"></span>`).join("")}
       <label class="muted">${T("size", "grubość")} <input type="range" id="sz" min="1" max="20" value="${pen.size}"></label>
       <button class="btn" id="er">${pen.erase ? "✓ " : ""}${T("Eraser", "Gumka")}</button>
+      <button class="btn" id="un" title="Ctrl+Z">${T("Undo", "Cofnij")}</button><button class="btn" id="re" title="Ctrl+Y">${T("Redo", "Ponów")}</button>
       <button class="btn" id="clr">${T("Clear", "Wyczyść")}</button><button class="btn" id="del">${T("Delete page", "Usuń stronę")}</button></div>
     <div class="cv" id="cv"><canvas id="c"></canvas></div>`;
   const c = $("c"), ctx = c.getContext("2d");
   const W = 1600, H = 1000;
   c.width = W; c.height = H;
-  if (cur.drawing) { const img = new Image(); img.onload = () => ctx.drawImage(img, 0, 0); img.src = cur.drawing; }
-  const get = () => ({id: cur.id, kind: "board", title: $("tt").value, drawing: c.toDataURL("image/png")});
-  let last = null;
-  const pos = e => { const r = c.getBoundingClientRect(); return [(e.clientX - r.left) * W / r.width, (e.clientY - r.top) * H / r.height]; };
-  c.onpointerdown = e => { c.setPointerCapture(e.pointerId); last = pos(e); };
-  c.onpointermove = e => {
-    if (!last) return;
-    const p = pos(e);
-    ctx.globalCompositeOperation = pen.erase ? "destination-out" : "source-over";
-    ctx.strokeStyle = pen.color; ctx.lineWidth = pen.erase ? pen.size * 4 : pen.size; ctx.lineCap = "round";
-    ctx.beginPath(); ctx.moveTo(...last); ctx.lineTo(...p); ctx.stroke(); last = p;
+  // undo: the picture as it was opened, plus every stroke since (a copy of the whole picture is 6 MB)
+  const base = new Image();
+  const strokes = [], undone = [];
+  const seg = (s, i) => {
+    ctx.globalCompositeOperation = s.erase ? "destination-out" : "source-over";
+    ctx.strokeStyle = s.color; ctx.lineWidth = s.size; ctx.lineCap = "round";
+    ctx.beginPath(); ctx.moveTo(...s.p[i - 1]); ctx.lineTo(...s.p[i]); ctx.stroke();
   };
-  c.onpointerup = c.onpointercancel = () => { if (last) { last = null; queueSave(get); } };
+  const redraw = () => {
+    ctx.globalCompositeOperation = "source-over";
+    ctx.clearRect(0, 0, W, H);
+    if (base.naturalWidth) ctx.drawImage(base, 0, 0);
+    for (const s of strokes) if (s.clear) ctx.clearRect(0, 0, W, H); else for (let i = 1; i < s.p.length; i++) seg(s, i);
+    buttons();
+  };
+  const buttons = () => { $("un").disabled = !strokes.length; $("re").disabled = !undone.length; };
+  if (cur.drawing) { base.onload = redraw; base.src = cur.drawing; }
+  const get = () => ({id: cur.id, kind: "board", title: $("tt").value, drawing: c.toDataURL("image/png")});
+  let now = null;
+  const pos = e => { const r = c.getBoundingClientRect(); return [(e.clientX - r.left) * W / r.width, (e.clientY - r.top) * H / r.height]; };
+  c.onpointerdown = e => { c.setPointerCapture(e.pointerId); now = {color: pen.color, size: pen.erase ? pen.size * 4 : pen.size, erase: pen.erase, p: [pos(e)]}; };
+  c.onpointermove = e => { if (now) { now.p.push(pos(e)); seg(now, now.p.length - 1); } };
+  c.onpointerup = c.onpointercancel = () => {
+    if (now && now.p.length > 1) { strokes.push(now); undone.length = 0; buttons(); queueSave(get); }
+    now = null;
+  };
+  boardStep = redo => {
+    const [from, to] = redo ? [undone, strokes] : [strokes, undone];
+    if (now || !from.length) return;
+    to.push(from.pop()); redraw(); queueSave(get);
+  };
+  $("un").onclick = () => boardStep(false);
+  $("re").onclick = () => boardStep(true);
+  buttons();
   $("tt").oninput = () => queueSave(get);
   $("sz").oninput = e => { pen.size = Number(e.target.value); };
   $("er").onclick = () => { pen.erase = !pen.erase; renderBoardTools(); };
-  $("clr").onclick = () => { ctx.clearRect(0, 0, W, H); queueSave(get); };
+  $("clr").onclick = () => { strokes.push({clear: true}); undone.length = 0; redraw(); queueSave(get); };
   $("del").onclick = del;
   document.querySelectorAll("[data-c]").forEach(s => s.onclick = () => { pen.color = s.dataset.c; pen.erase = false; renderBoardTools(); });
   function renderBoardTools() {
@@ -116,14 +195,16 @@ function renderBoard() {
 }
 
 async function del() {
+  clearTimeout(saveTimer); unsaved = null;  // or the deleted page would come back
   await api(`/api/notes/${cur.id}/delete`, {});
   await load();
 }
 
 async function open(id) {
+  await flush();
   cur = await api("/api/notes/" + id);
   if (cur.error) { cur = {id, kind: "text", title: T("Notes", "Notatki"), text: ""}; }
-  status = ""; renderBar();
+  status = ""; renderBar(); boardStep = null;
   cur.kind === "board" ? renderBoard() : renderText();
 }
 
@@ -141,6 +222,12 @@ document.addEventListener("click", async e => {
     const r = await api("/api/notes", {kind: n.dataset.new, title: n.dataset.new === "board" ? T("Board", "Tablica") : T("Notes", "Notatki")});
     pages.push(r); return open(r.id);
   }
+});
+document.addEventListener("keydown", e => {
+  const k = e.key.toLowerCase();
+  if (!boardStep || !e.ctrlKey || e.altKey || !["z", "y"].includes(k) || e.target.matches?.("input[type=text], input:not([type]), textarea")) return;
+  e.preventDefault();
+  boardStep(k === "y" || e.shiftKey);
 });
 document.addEventListener("keydown", e => { if (e.key === "Escape" && OVERLAY) { const d = desk(); if (d) d.hide("notes"); } });
 load();

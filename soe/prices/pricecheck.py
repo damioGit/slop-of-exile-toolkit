@@ -367,7 +367,7 @@ def check(text: str, session=None, prices=None, use_trade: bool = True, lock=Non
             kb = None
     if search is not None and item["rarity"] not in GEAR:
         raise ValueError("only gear can be searched with filters")
-    key = _key(text + (json.dumps(search, sort_keys=True) if search is not None else ""))
+    key = _key(prices.league + text + (json.dumps(search, sort_keys=True) if search is not None else ""))
     hit = _CACHE.get(key)
     price = None
     if hit and time.time() - hit[0] < CACHE_TTL:

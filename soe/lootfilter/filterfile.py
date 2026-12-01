@@ -88,7 +88,8 @@ class FilterFile:
         self.name = name
         self.parts: list = []      # str (a line outside blocks) or Block
         self.blocks: list[Block] = []
-        self._parse(text.replace("\r\n", "\n").replace("\r", "\n"))
+        self.source = text.replace("\r\n", "\n").replace("\r", "\n")
+        self._parse(self.source)
 
     def _parse(self, text: str) -> None:
         cur: Block | None = None
