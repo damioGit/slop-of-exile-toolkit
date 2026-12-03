@@ -328,9 +328,15 @@ class Updater:
                         pr.status()
                     finally:
                         pr.ttl = ttl
-                    result["done"].append(t("prices fetched again", "ceny pobrane od nowa"))
+                    if not pr.errors:
+                        result["done"].append(t("prices fetched again", "ceny pobrane od nowa"))
                 else:
                     pr.status()
+                if pr.errors:  # e.g. poe.ninja behind a challenge page: the old copy stays, marked old in the Forge
+                    result["errors"].append(t(f"poe.ninja did not answer ({len(pr.errors)} price lists), old prices "
+                                              f"kept; you can type your own in the Forge",
+                                              f"poe.ninja nie odpowiedziało ({len(pr.errors)} list cen), zostają "
+                                              f"stare ceny; własne możesz wpisać w Kuźni"))
             except Exception as e:
                 result["errors"].append(t(f"prices: {e}", f"ceny: {e}"))
             if full:

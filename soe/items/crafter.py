@@ -43,8 +43,15 @@ OMEN_EXALT = {"Prefix": "Omen of Sinistral Exaltation", "Suffix": "Omen of Dextr
 OMEN_ANNUL = {"Prefix": "Omen of Sinistral Annulment", "Suffix": "Omen of Dextral Annulment"}
 OMEN_CRYST = {"Prefix": "Omen of Sinistral Crystallisation", "Suffix": "Omen of Dextral Crystallisation"}
 OMEN_NECRO = {"Prefix": "Omen of Sinistral Necromancy", "Suffix": "Omen of Dextral Necromancy"}
-ECHOES, LIGHT = "Omen of Abyssal Echoes", "Omen of Light"
+OMEN_ERASE = {"Prefix": "Omen of Sinistral Erasure", "Suffix": "Omen of Dextral Erasure"}
+ECHOES, LIGHT, WHITTLE = "Omen of Abyssal Echoes", "Omen of Light", "Omen of Whittling"
 BONE_MIN: dict[str, int] = {"Ancient Rib": 40, "Ancient Collarbone": 40, "Ancient Jawbone": 40}
+# Essences that work like a Perfect Essence (on a rare: remove a random mod, add theirs) although poe2db's mod table
+# does not flag them perfect. Their poe2db pages (checked 2026-12): "Removes a random modifier and augments a Rare
+# item with a new guaranteed modifier".
+RARE_ESSENCES = {"Essence of Hysteria", "Essence of Horror", "Essence of Delirium", "Essence of Insanity",
+                 "Essence of the Abyss", "Essence of the Breach"}
+MIN_REGAL = {"Regal Orb": 0, "Perfect Regal Orb": 50}  # poe2db: Perfect Regal Orb, Minimum Modifier Level 50
 LOOP_CAP = 300  # currency uses on one base before we call it a failure
 ONE_SHOT_MAX = 200_000
 EXTEND = {"random", "alchemy", "essence"}  # cheap routes whose full-goal chance is worth measuring well
@@ -52,6 +59,13 @@ FARM_TRIES = 3000  # cheap bases tried before finishing the best one
 REVEAL_OPTIONS = 3
 # poe2db says revealed options "may include base modifiers" but not how often: a desecrated-only mod counts like a
 # typical (median weight) normal mod of that side. Stated in the result note.
+
+
+def used_prices(routes: list[dict], extra=()) -> dict:
+    """The market price of every orb these routes use (see soe.prices.price_sheet)."""
+    from soe.prices import price_sheet
+
+    return price_sheet([s["orb"] for r in routes for s in r.get("steps") or []] + list(extra))
 
 
 def _price(name: str) -> float | None:
@@ -103,7 +117,8 @@ def _essence_index(kb, base: dict, ilvl: int) -> dict[str, list[dict]]:
         for e in data["essence"]:
             if e["fams"]:
                 rows.append({"name": e["name"], "mod_text": e["text"], "mod_level": e["level"], "affix": e["type"],
-                             "grp": e["fams"][0], "fams": e["fams"], "adds_tags": [], "perfect": e["perfect"]})
+                             "grp": e["fams"][0], "fams": e["fams"], "adds_tags": [],
+                             "perfect": e["perfect"] or e["name"] in RARE_ESSENCES})
     else:
         for r in kb._rows("SELECT e.name, m.text AS mod_text, m.level AS mod_level, m.type AS affix, m.grp, "
                           "m.adds_tags FROM essences e JOIN mods m ON m.id = e.mod_id AND m.domain = 'Item' "
@@ -121,13 +136,13 @@ def _essence_index(kb, base: dict, ilvl: int) -> dict[str, list[dict]]:
     return out
 
 
-def craft_pool(kb, base_name: str, ilvl: int) -> dict:
+def craft_pool(kb, base_name: str, ilvl: int, augment: str | None = None) -> dict:
     """Every mod group that can roll on the base at this item level: tiers (T1 = best) with spawn weights, the chance
     that a random mod of that side is from the group, and the essences that guarantee one of its tiers."""
     base = kb.base(base_name)
     if not base:
         raise ValueError(f"unknown base {base_name!r}")
-    groups = pool_by_group(kb, base["name"], ilvl)
+    groups = pool_by_group(kb, base["name"], ilvl, augment)
     ess = _essence_index(kb, base, ilvl)
     side_w = Counter()
     for (atype, _), tiers in groups.items():
@@ -138,7 +153,7 @@ def craft_pool(kb, base_name: str, ilvl: int) -> dict:
         es = {e["name"]: e for f in fams for e in ess.get(f, []) if e["affix"] == atype}
         out.append({
             "type": atype, "group": grp, "family": fkey(fams), "text": tiers[0]["text"],
-            "tags": tiers[0].get("tags") or [],
+            "tags": tiers[0].get("tags") or [], "augment": tiers[0].get("augment"),
             "chance_pct": round(sum(t["w"] for t in tiers) / side_w[atype] * 100, 2) if side_w[atype] else 0,
             "tiers": [{"tier": i, "level": t["level"] or 1, "text": t["text"], "weight": t["w"]}
                       for i, t in enumerate(tiers, 1)],
@@ -165,7 +180,10 @@ def craft_pool(kb, base_name: str, ilvl: int) -> dict:
     return {"base": base["name"], "type": base["type"], "item_level": ilvl, "limits": affix_limits(base),
             "base_level": (req.get("level") if isinstance(req, dict) else None) or 1, "families": out,
             "weights": "poe2db" if data else "equal", "poe2db_page": poe2db.page_for_base(base),
-            "desecrated_mods": len(data["desecrated"]) if data else 0}
+            "desecrated_mods": len(data["desecrated"]) if data else 0,
+            "augment": augment if any(f.get("augment") for f in out) else None,
+            "augments": poe2db.augments_for_type(base["type"]),
+            "augment_note": poe2db.augment_weight_note() if augment else None}
 
 
 # ---------------------------------------------------------------- simulation
@@ -283,7 +301,7 @@ class _Want:
 
 def _ess_mod(e: dict) -> dict:
     return {"type": e["affix"], "grp": e["grp"], "fam": fkey(e["fams"]), "fams": frozenset(e["fams"]),
-            "level": e["mod_level"], "adds_tags": e.get("adds_tags") or []}
+            "level": e["mod_level"], "adds_tags": e.get("adds_tags") or [], "_tmp": True}
 
 
 class _Run:
@@ -294,6 +312,8 @@ class _Run:
         self.prices = prices or {}
         self.spent = 0.0
         self.bone = bone
+        self.rare = True
+        self.augment: str | None = None
         self.reached: dict[int, float] = {}  # hits -> divine spent when first reached (the player could stop there)
 
     def use(self, name: str, n: int = 1):
@@ -338,7 +358,8 @@ class _Run:
             return False
         side = e["affix"]
         other = SIDES[1 - SIDES.index(side)]
-        by = {s: [m for m in self.mods if m["type"] == s] for s in SIDES}
+        full = sum(m["type"] == side for m in self.mods) >= 3
+        by = {s: [m for m in self.mods if m["type"] == s and not m.get("frac")] for s in SIDES}  # fractured stays
         junk = {s: [m for m in by[s] if not self.want.hit(m)] for s in SIDES}
         if not self.open(side):  # its side is full: the removed mod must come from there
             if not junk[side]:
@@ -356,30 +377,74 @@ class _Run:
         self.mods.append(_ess_mod(e))
         return True
 
-    def chaos(self):
+    def removable(self, side: str | None = None) -> list:
+        """Mods a Chaos Orb / Annulment can take: not fractured (fractured mods are locked)."""
+        return [m for m in self.mods if not m.get("frac") and (side is None or m["type"] == side)]
+
+    def chaos(self, side: str | None = None, whittle: bool = False):
+        """Chaos Orb: removes a random mod and adds a random one. Omen of Sinistral / Dextral Erasure: removes only a
+        prefix / suffix. Omen of Whittling: removes the lowest-level mod."""
+        if side:
+            self.use(OMEN_ERASE[side])
+        if whittle:
+            self.use(WHITTLE)
         self.use("Chaos Orb")
-        if self.mods:
-            self.mods.remove(self.rng.choice(self.mods))
+        cands = self.removable(side)
+        if cands:
+            if whittle:
+                low = min(m["level"] for m in cands)
+                cands = [m for m in cands if m["level"] == low]
+            self.mods.remove(self.rng.choice(cands))
         self.pool.add(self.rng, self.mods)
 
     def annul(self, side: str | None = None):
         if side:
             self.use(OMEN_ANNUL[side])
         self.use("Orb of Annulment")
-        cands = [m for m in self.mods if side is None or m["type"] == side]
+        cands = self.removable(side)
         if cands:
             self.mods.remove(self.rng.choice(cands))
 
     def desecrated(self) -> dict | None:
         return next((m for m in self.mods if m.get("des")), None)
 
-    def desecrate(self, side: str) -> bool:
-        """Bone + reveal: take a wanted option when one shows up (reroll once with Omen of Abyssal Echoes)."""
+    def regal(self, orb: str = "Regal Orb"):
+        """Magic -> rare, one more mod (Perfect Regal Orb: only mods of level 50+)."""
+        self.use(orb)
+        self.rare = True
+        self.pool.add(self.rng, self.mods, None, MIN_REGAL.get(orb, 0))
+
+    def fracture(self) -> dict | None:
+        """Fracturing Orb (rare with 4+ mods, none fractured yet): locks one random mod. Desecrated mods count
+        toward the 4 but are never picked (poe2wiki, Fracture)."""
+        if len(self.mods) < 4 or any(m.get("frac") for m in self.mods):
+            return None
+        cands = [m for m in self.mods if not m.get("des")]
+        if not cands:
+            return None
+        self.use("Fracturing Orb")
+        m = self.rng.choice(cands)
+        self.mods[self.mods.index(m)] = f = {**m, "frac": True, "_tmp": True}
+        return f
+
+    def desecrate_hidden(self, side: str) -> bool:
+        """Bone without revealing: an unrevealed desecrated mod holds a slot (and cannot be fractured)."""
         if self.desecrated() or not self.open(side):
             return False
         if self.open(SIDES[1 - SIDES.index(side)]):
             self.use(OMEN_NECRO[side])  # both sides open: make it this side
         self.use(self.bone)
+        self.mods.append({"type": side, "grp": "(unrevealed)", "fam": "", "fams": frozenset(), "level": 0,
+                          "adds_tags": [], "des": True, "hidden": True, "_tmp": True})
+        return True
+
+    def reveal(self):
+        """The Well of Souls: take a wanted option when one shows up (reroll once with Omen of Abyssal Echoes)."""
+        h = next((m for m in self.mods if m.get("hidden")), None)
+        if not h:
+            return
+        self.mods.remove(h)
+        side = h["type"]
         min_lvl = BONE_MIN.get(self.bone, 0)  # Ancient bones: mods of level 40+ (from poe2db, craft_rules)
         need = set(self.want.missing(self.mods))
         chosen = None
@@ -398,7 +463,13 @@ class _Run:
             elif opts:
                 chosen = opts[0]  # nothing wanted: one of them has to be taken
         if chosen:
-            self.mods.append({**chosen, "des": True})
+            self.mods.append({**chosen, "des": True, "_tmp": True})
+
+    def desecrate(self, side: str) -> bool:
+        """Bone + reveal at once."""
+        if not self.desecrate_hidden(side):
+            return False
+        self.reveal()
         return True
 
     def blocked_side(self) -> str | None:
@@ -406,16 +477,17 @@ class _Run:
         miss = self.want.missing_sides(self.mods)
         for s in SIDES:
             mine = [m for m in self.mods if m["type"] == s]
-            if not self.open(s) and s in miss and any(not self.want.hit(m) for m in mine):
+            if not self.open(s) and s in miss and any(not self.want.hit(m) and not m.get("frac") for m in mine):
                 return s
         return None
 
-    def until_done(self, fixer: str, perfect: list, cap: int):
+    def until_done(self, fixer: str, perfect: list, cap: int, orb: str = "Exalted Orb"):
         """The way players finish a rare: add mods one by one (omens steer the Exalt to the side that still needs
         mods). When a full side holds junk instead of a wanted mod, remove one (Chaos, Annulment, Annulment with a
         side omen; a junk desecrated mod: Omen of Light + Annulment). A Perfect Essence gives a missing mod it
         guarantees. With a bone, the last missing mod comes from a Desecration (pick 1 of 3)."""
         k = len(self.want.min)
+        self.reveal()  # an unrevealed desecrated mod: reveal it first
         for _ in range(cap):
             self.mark()
             miss = self.want.missing(self.mods)
@@ -439,12 +511,16 @@ class _Run:
             if side or full:
                 if fixer == "chaos":
                     self.chaos()
+                elif fixer == "erasure" and side:
+                    self.chaos(side)
+                elif fixer == "whittle":
+                    self.chaos(whittle=True)
                 elif fixer == "annul_omen" and side:
                     self.annul(side)
                 else:
                     self.annul()
             else:
-                self.exalt(omens=True)
+                self.exalt(orb, omens=True)
         self.mark()
 
 
@@ -581,6 +657,8 @@ def _routes(pool: _Pool, want: _Want, ilvl: int, first: dict | None, perfect: li
             need = k - 1
             for _ in range(FARM_TRIES):  # cheap bases until one has all but one wanted mod
                 one = _Run(pool, want, r.rng, r.prices)
+                if r.augment:
+                    one.use(r.augment)
                 one.magic("Orb of Transmutation")
                 one.magic("Orb of Augmentation")
                 one.use("Regal Orb"); pool.add(one.rng, one.mods)
@@ -673,16 +751,10 @@ def _bone_for(base: dict, wanted: list[dict], ilvl: int) -> str | None:
     return ancient if hi >= BONE_MIN.get(ancient, 40) else f"Preserved {poe2db.BONE[kind]}"
 
 
-def craft_routes(kb, base_name: str, ilvl: int, wanted: list[dict], sims: int = 2000, seed: int = 11) -> dict:
-    """wanted: [{"group": mod group, "type": "Prefix"|"Suffix", "min_level": minimum mod level (0 = any tier)}]."""
-    base = kb.base(base_name)
-    if not base:
-        raise ValueError(f"unknown base {base_name!r}")
-    if not wanted:
-        raise ValueError("pick at least one mod")
-    groups = pool_by_group(kb, base["name"], ilvl)
-    ess_by_fam = _essence_index(kb, base, ilvl)
-    data = poe2db.for_base(base)
+def resolve_wanted(groups, ess_by_fam, wanted: list[dict], ilvl: int, base: dict | None = None
+                   ) -> tuple[list[str], list[dict]]:
+    """The picked mods as the simulation sees them (family key, side, minimum level) and what makes the goal
+    impossible (tier above the item level, two mods of one family, more than 3 per side)."""
     problems, resolved = [], []
     for w in wanted:
         tiers = groups.get((w["type"], w["group"])) or []
@@ -707,6 +779,22 @@ def craft_routes(kb, base_name: str, ilvl: int, wanted: list[dict], sims: int = 
         if sum(w["type"] == side for w in resolved) > limits[side]:
             problems.append(t(f"Too many {side} mods: {limits[side]} at most on this base.",
                               f"Za dużo modów typu {side}: na tej bazie najwyżej {limits[side]}."))
+    return problems, resolved
+
+
+def craft_routes(kb, base_name: str, ilvl: int, wanted: list[dict], sims: int = 2000, seed: int = 11,
+                 augment: str | None = None) -> dict:
+    """wanted: [{"group": mod group, "type": "Prefix"|"Suffix", "min_level": minimum mod level (0 = any tier)}]."""
+    base = kb.base(base_name)
+    if not base:
+        raise ValueError(f"unknown base {base_name!r}")
+    if not wanted:
+        raise ValueError("pick at least one mod")
+    groups = pool_by_group(kb, base["name"], ilvl, augment)
+    ess_by_fam = _essence_index(kb, base, ilvl)
+    data = poe2db.for_base(base)
+    problems, resolved = resolve_wanted(groups, ess_by_fam, wanted, ilvl, base)
+    limits = affix_limits(base)
     need_ilvl = max(w["min_level"] for w in resolved)
     # mods that almost never roll (poe2db weight like 1 against 1000): say so before the numbers
     side_w = Counter()
@@ -746,7 +834,10 @@ def craft_routes(kb, base_name: str, ilvl: int, wanted: list[dict], sims: int = 
                  if j <= 1 or not d[0].startswith("loop")]  # long loops: only the cheapest essence
     k = len(want.min)
     out = []
+    aug_on = bool(augment) and any(m.get("augment") for tiers in groups.values() for m in tiers)
     for i, (key, name, about, fn, orbs) in enumerate(defs):
+        if aug_on:  # every base needs its own augment (it cannot be taken out)
+            orbs = [augment] + list(orbs)
         rng = random.Random(seed + i)
         n_ok, hist, used, spends = 0, Counter(), Counter(), []
         ladder_cost, ladder_hit = Counter(), Counter()
@@ -758,6 +849,9 @@ def craft_routes(kb, base_name: str, ilvl: int, wanted: list[dict], sims: int = 
         while n_sims < target or (key in EXTEND and n_ok < 25 and n_sims < ONE_SHOT_MAX and time.perf_counter() - t0 < 1.2):
             n_sims += 1
             r = _Run(pool, want, rng, prices)
+            r.augment = augment if aug_on else None
+            if aug_on and not key.startswith("farm"):  # farming counts one augment per base it tries
+                r.use(augment)
             fn(r)
             r.mark()
             h = want.hits(r.mods)
@@ -823,12 +917,16 @@ def craft_routes(kb, base_name: str, ilvl: int, wanted: list[dict], sims: int = 
              f"Wagi modów, rodziny, esencje i mody desecrated: poe2db ({page}).") if data else
            t("No poe2db data for this base: equal weights from PoB's data (less accurate).",
              "Brak danych z poe2db dla tej bazy: równe wagi z danych PoB (mniej dokładne)."))
+    if augment and any(m.get("augment") for tiers in groups.values() for m in tiers):
+        src = t(f"{augment} socketed first (its mods join the pool). ", f"Najpierw {augment} w sockecie (jego mody "
+                "dochodzą do puli). ") + poe2db.augment_weight_note() + " " + src
     if special_limits(base):
         src += t(f" This base holds {limits['Prefix']} prefixes and {limits['Suffix']} suffixes. While it is magic, the "
                  "Forge assumes at most one of each (no source says).",
                  f" Ta baza mieści prefiksy: {limits['Prefix']}, sufiksy: {limits['Suffix']}. Gdy jest magiczna, Kuźnia "
                  "zakłada najwyżej po jednym (żadne źródło tego nie podaje).")
-    return {"base": base["name"], "item_level": ilvl, "need_item_level": need_ilvl, "possible": True, "limits": limits,
+    return {"base": base["name"], "item_level": ilvl, "need_item_level": need_ilvl, "possible": True, "limits": limits, "augment": augment,
+            "prices": used_prices(out),
             "weights": "poe2db" if data else "equal", "bone": bone, "warnings": warnings,
             "rules_changes": [c["text"] + (t(f" (the Forge assumes: {c['assumes']})", f" (Kuźnia zakłada: {c['assumes']})")
                                            if c.get("assumes") else "")

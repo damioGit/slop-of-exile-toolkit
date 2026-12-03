@@ -750,6 +750,10 @@ const views = {
         <label class="small muted">Item level <input type="number" id="cIlvl" min="1" max="86" value="${c.ilvl}" style="width:5em"></label>
       </div>
       <div id="cMine" class="chips" style="margin-top:8px"></div>
+      <details class="small" style="margin-top:8px" ${c.start ? "open" : ""}><summary><b>${T("I already have an item: guide me to BIS", "Mam już item: poprowadź mnie do BIS")}</b></summary>
+        <p class="muted small">${T("Paste the item from the game (hover it, Ctrl+C; Ctrl+Alt+C also shows the tiers). I read the base, the mods and their tiers; then pick the goal and I compare strategies from your exact item, from budget to BIS: what to do, in what order, the odds and what happens on each outcome.", "Wklej item z gry (najedź, Ctrl+C; Ctrl+Alt+C pokazuje też tiery). Rozpoznam bazę, mody i ich tiery, potem wybierz cel, a porównam strategie od Twojego dokładnego itemu, od budżetowych do BIS: co robić, w jakiej kolejności, z jaką szansą i co dalej przy każdym wyniku.")}</p>
+        <textarea id="cPaste" rows="7" style="width:100%;font-family:monospace" placeholder="Item Class: Gloves&#10;Rarity: Magic&#10;...">${esc((c.start || {}).text || "")}</textarea>
+        <div class="row" style="margin-top:6px"><button id="btnRead">${T("Read the item", "Rozpoznaj item")}</button>${c.start ? `<button class="ghost" id="btnUnread">${T("Forget the item", "Zapomnij item")}</button>` : ""}<span id="cReadOut" class="small muted"></span></div></details>
       <div id="cBases" class="basegrid"></div></div>
       <div id="cBody"></div>`;
     let bases = [];
@@ -769,7 +773,7 @@ const views = {
     async function loadPool() {
       const body = $("#cBody");
       body.innerHTML = `<div class="panel"><span class="busy"></span> ${T("Loading mods…", "Wczytuję mody…")}</div>`;
-      const p = await api("/api/craft/pool?" + q({base: c.base, ilvl: c.ilvl}));
+      const p = await api("/api/craft/pool?" + q({base: c.base, ilvl: c.ilvl, augment: c.augment || ""}));
       c.pool = p;
       for (const [k, w] of Object.entries(c.wanted)) {
         const m = p.families.find(x => `${x.type}|${x.group}` === k);
@@ -777,6 +781,8 @@ const views = {
         else delete c.wanted[k];
       }
       body.innerHTML = `<div class="panel"><h2>${T("Mods on", "Mody na")} ${esc(p.base)}</h2>
+          ${(p.augments || []).map(a => `<label class="small" style="display:block;margin-bottom:6px"><input type="checkbox" data-aug="${esc(a)}" ${c.augment === a ? "checked" : ""}> ${T(`${esc(a)} in a socket (adds its mod pool, e.g. Marksman mods)`, `${esc(a)} w sockecie (dodaje swoją pulę modów, np. mody Marksman)`)}</label>`).join("")}
+          ${p.augment_note ? `<p class="small" style="color:var(--warn)">${esc(p.augment_note)}</p>` : ""}
           <input type="text" id="cModFind" placeholder="${T("filter, e.g. life, resistance, spell", "filtruj, np. life, resistance, spell")}" value="${esc(c.filter)}">
           <div class="modcols" style="margin-top:10px">${["Prefix", "Suffix"].map(t => `<div><h3>${t === "Prefix" ? T("Prefixes", "Prefiksy") : T("Suffixes", "Suffiksy")} <span class="small muted" id="cnt${t}"></span></h3>
             <div class="modlist" id="list${t}"></div></div>`).join("")}</div>
@@ -784,9 +790,15 @@ const views = {
             ${p.weights === "poe2db" ? `${T("Weights, mod families, essences and desecrated mods", "Wagi, rodziny modów, esencje i mody desecrated")}: <a target="_blank" href="https://poe2db.tw/us/${esc(p.poe2db_page)}#ModifiersCalc">poe2db (${esc(p.poe2db_page)})</a>.` : `<span class="neg">${T("No poe2db page for this base: equal weights from PoB's data.", "Brak strony poe2db dla tej bazy: równe wagi z danych PoB.")}</span>`}</p></div>
         <div class="forgeout">
           <div class="panel"><h2>${T("Goal", "Cel")}</h2><div id="cGoal"></div>
-            <div class="row" style="margin-top:10px;justify-content:center"><button id="btnRoutes">${T("Find a craft route", "Znajdź drogę craftu")}</button><button class="ghost" id="btnClear">${T("Clear", "Wyczyść")}</button><button class="ghost" id="btnSim">${T("Try it in the simulator", "Spróbuj w symulatorze")}</button></div></div>
+            <div class="row" style="margin-top:10px;justify-content:center">${c.start ? `<label class="small muted">${T("Budget", "Budżet")} <input type="number" id="cBudget" min="0" step="1" value="${c.budget ?? ""}" placeholder="div" style="width:5.5em"></label><button id="btnCoach">${T("Guide me from my item", "Poprowadź mnie od mojego itemu")}</button>` : ""}<button id="btnRoutes" ${c.start ? 'class="ghost"' : ""}>${T("Find a craft route", "Znajdź drogę craftu")}${c.start ? T(" (from a new base)", " (od nowej bazy)") : ""}</button><button class="ghost" id="btnClear">${T("Clear", "Wyczyść")}</button><button class="ghost" id="btnSim">${T("Try it in the simulator", "Spróbuj w symulatorze")}</button></div></div>
           <div class="panel" id="cRoutesPanel"><h2>${T("Craft routes", "Drogi craftu")}</h2><div id="cRoutes"><p class="muted">${T("Pick mods and click “Find a craft route”.", "Zaznacz mody i kliknij „Znajdź drogę craftu”.")}</p></div></div></div>`;
       $("#cModFind").oninput = e => { c.filter = e.target.value; drawMods(); };
+      document.querySelectorAll("[data-aug]").forEach(b => b.onchange = () => { c.augment = b.checked ? b.dataset.aug : null; loadPool(); });
+      if ($("#btnCoach")) $("#btnCoach").onclick = e => busy(e.target, async () => {
+        const v = $("#cBudget").value; c.budget = v === "" ? null : +v;
+        $("#cRoutes").innerHTML = `<p class="muted"><span class="busy"></span> ${T("Simulating strategies from your item (up to ~20 s)…", "Symuluję strategie od Twojego itemu (do ~20 s)…")}</p>`;
+        try { await coachRun(); } catch (err) { $("#cRoutes").innerHTML = `<p class="neg">${T("Error", "Błąd")}: ${esc(err.message)}</p>`; throw err; }
+      });
       $("#btnClear").onclick = () => { c.wanted = {}; drawMods(); };
       $("#btnSim").onclick = () => {
         state.simBase = c.base; state.simIlvl = c.ilvl;
@@ -866,7 +878,7 @@ const views = {
     async function findRoutes() {
       const wanted = Object.values(c.wanted).map(w => ({group: w.group, type: w.type, min_level: w.min_level}));
       if (!wanted.length) { toast(T("Pick mods first.", "Zaznacz najpierw mody.")); return; }
-      const r = await api("/api/craft/routes", {body: {base: c.base, ilvl: c.ilvl, wanted}});
+      const r = await api("/api/craft/routes", {body: {base: c.base, ilvl: c.ilvl, wanted, augment: c.augment || null}});
       const out = $("#cRoutes");
       if (!r.possible) { out.innerHTML = `<div class="finding bad">${r.problems.map(esc).join("<br>")}</div>`; return; }
       const div = v => v == null ? "?" : v < 0.1 && state.exPerDiv ? `${fmt(v * state.exPerDiv, v * state.exPerDiv < 10 ? 1 : 0)} ex` : `${fmt(v, v < 1 ? 2 : v < 100 ? 1 : 0)} div`;
@@ -894,6 +906,108 @@ const views = {
             <div class="orbs">${x.steps.map((s, j) => `${j ? '<span class="arr">→</span>' : ""}<span class="orb" title="${esc(s.orb)}${s.price_divine != null ? ` · ${s.price_divine} ${T("div each", "div/szt.")}` : T(" · no price", " · brak ceny")}">
               <img loading="lazy" alt="" src="/api/icon?${q({name: s.orb})}" onerror="iconRetry(this)">${esc(s.orb)} <b>×${fmt(s.avg_count, s.avg_count % 1 ? 2 : 0)}</b></span>`).join("")}</div></div>`;
         }).join("") + `<p class="muted small">${esc(r.note)} ${T("The numbers next to the orbs are the average use per try (for “until done” routes: for the whole craft).", "Liczby przy orbach to średnie zużycie na próbę (przy drogach „do skutku”: na cały craft).")}</p>`;
+      out.insertAdjacentHTML("afterbegin", priceBox(r.prices));
+      wirePrices(findRoutes);
+    }
+
+    const divFmt = v => v == null ? "?" : v < 0.1 && state.exPerDiv ? `${fmt(v * state.exPerDiv, v * state.exPerDiv < 10 ? 1 : 0)} ex` : `${fmt(v, v < 1 ? 2 : v < 100 ? 1 : 0)} div`;
+
+    // every price a result used: where it comes from, how old, and the player's own price that wins everywhere
+    const ago = ts => { if (!ts) return "?"; const h = (Date.now() / 1000 - ts) / 3600;
+      return h < 1 ? T(`${Math.max(1, Math.round(h * 60))} min ago`, `${Math.max(1, Math.round(h * 60))} min temu`)
+        : h < 48 ? T(`${Math.round(h)} h ago`, `${Math.round(h)} h temu`) : T(`${Math.round(h / 24)} days ago`, `${Math.round(h / 24)} dni temu`); };
+    function priceBox(sh) {
+      if (!sh || !sh.rows) return "";
+      const other = (sh.from_other_league || []).length, bad = sh.stale || sh.missing.length;
+      const warn = [
+        sh.exchange === false ? T(`The in-game exchange data could not be read, so these prices come from poe.ninja.`,
+                                  `Nie udało się pobrać danych z giełdy w grze, więc te ceny są z poe.ninja.`) : "",
+        other ? T(`poe.ninja has no prices for ${sh.league} yet (or cannot be reached): these are from ${sh.from_other_league.join(", ")}, so they can be far off.`,
+                  `poe.ninja nie ma jeszcze cen dla ${sh.league} (albo nie odpowiada): te są z ${sh.from_other_league.join(", ")}, więc mogą być mocno nie takie.`)
+          : sh.stale ? T(`Some prices are old. Check them against the in-game currency exchange.`,
+                         `Część cen jest stara. Sprawdź je z giełdą walut w grze.`) : "",
+        sh.missing.length ? T(`No market price for: ${sh.missing.join(", ")}. Costs leave them out until you type a price.`,
+                              `Brak ceny rynkowej dla: ${sh.missing.join(", ")}. Koszty ich nie liczą, dopóki nie wpiszesz ceny.`) : ""].filter(Boolean);
+      const src = r => r.source === "player" ? `<span class="pill sure">${T("your price", "Twoja cena")}</span>${r.market_divine != null ? ` <span class="muted">(${T("market", "rynek")} ${divFmt(r.market_divine)})</span>` : ""}`
+        : r.source === "unit" ? `<span class="muted">${T("the unit", "jednostka")}</span>`
+        : r.source === "GGG exchange" ? `<span class="${r.stale ? "neg" : "muted"}" title="${T("What players really paid in the in-game currency exchange (GGG's public data): the middle of the hourly prices", "Ile gracze naprawdę płacili na giełdzie walut w grze (publiczne dane GGG): środek cen z kolejnych godzin")}">${T("in-game exchange", "giełda w grze")}${r.volume != null ? ` · ${fmt(r.volume, 0)} ${T("traded", "szt. w obrocie")}` : ""} · ${T("trades up to", "transakcje do")} ${esc((sh.ages || {}).ggg || "?")}</span>`
+        : r.source ? `<span class="${r.stale ? "neg" : "muted"}">${esc(r.source)} · ${esc(r.league || sh.league || "")} · ${T("fetched", "pobrane")} ${esc((sh.ages || {}).ninja || "?")}${(sh.ages || {}).ninja_blocked ? ` · ${T("poe.ninja refuses for now", "poe.ninja na razie odmawia")}` : ""}</span>` : `<span class="neg">${T("no price", "brak ceny")}</span>`;
+      const rows = sh.rows.map(r => `<tr><td><img class="ic" style="width:20px;height:20px" alt="" src="/api/icon?${q({name: r.name})}" onerror="this.remove()"> ${esc(r.name)}</td>
+        <td class="n"><b>${r.divine == null ? "?" : divFmt(r.divine)}</b>${r.divine != null && r.divine < 0.1 ? ` <span class="small muted">(${fmt(r.divine, 4)} div)</span>` : ""}</td><td class="small">${src(r)}</td>
+        <td>${r.source === "unit" ? "" : `<input type="number" min="0" step="any" data-own-price="${esc(r.name)}" value="${r.source === "player" ? r.divine : ""}" placeholder="div" style="width:6.5em">`}</td></tr>`).join("");
+      return `<details class="finding ${bad ? "warn" : ""}" id="cPrices" ${bad ? "open" : ""}><summary><b>${T("Prices used", "Użyte ceny")}</b> · ${esc(sh.league || "")}${bad ? ` · <span class="neg">${T("check them", "sprawdź je")}</span>` : ` · ${T("market", "rynek")}`}</summary>
+        ${warn.map(w => `<p class="small">${esc(w)}</p>`).join("")}
+        <p class="small muted">${T("Every cost comes from these prices: what players really paid in the in-game currency exchange (GGG's public data, the last week while the app runs), poe.ninja for what does not trade there. Type your own price (in divine, e.g. what the in-game currency exchange shows) and it wins in the whole app for this league; empty = back to the market price.",
+          "Każdy koszt liczy się z tych cen: ile gracze naprawdę płacili na giełdzie walut w grze (publiczne dane GGG, ostatni tydzień, gdy appka działa), poe.ninja dla tego, czego tam nie ma. Wpisz własną cenę (w div, np. tyle, ile pokazuje giełda walut w grze), a appka użyje jej wszędzie w tej lidze; puste = wraca cena rynkowa.")}</p>
+        <div class="tablewrap"><table><tr><th>${T("Item", "Przedmiot")}</th><th class="n">${T("Price", "Cena")}</th><th>${T("Source", "Źródło")}</th><th>${T("Your price (div)", "Twoja cena (div)")}</th></tr>${rows}</table></div>
+        <div class="row" style="margin-top:6px"><button class="small" id="btnOwnPrices">${T("Save prices and recalculate", "Zapisz ceny i przelicz")}</button></div></details>`;
+    }
+    function wirePrices(rerun) {
+      const b = $("#btnOwnPrices"); if (!b) return;
+      b.onclick = e => busy(e.target, async () => {
+        for (const inp of document.querySelectorAll("[data-own-price]")) {
+          const was = inp.defaultValue, now = inp.value.trim();
+          if (now === was) continue;
+          await api("/api/prices/override", {body: {name: inp.dataset.ownPrice, divine: now === "" ? null : +now}});
+        }
+        const p = await api("/api/prices"); state.exPerDiv = p.status.divine_in_exalted;
+        await rerun();
+      });
+    }
+    const tierName = {free: T("free", "za darmo"), budget: T("budget", "budżet"), mid: T("mid", "średnio"), safe: T("safe", "bezpiecznie"), bis: "BIS"};
+
+    async function readItem() {  // the pasted item becomes the Forge's base, item level, augment and goal
+      const text = $("#cPaste").value.trim();
+      if (!text) { toast(T("Paste the item first.", "Najpierw wklej item.")); return; }
+      const it = await api("/api/craft/read", {body: {item_text: text}});
+      const wanted = {};
+      for (const m of it.mods) if (m.group) wanted[`${m.type}|${m.group}`] = {group: m.group, type: m.type, min_level: m.level};
+      Object.assign(c, {type: it.item_type, base: it.base, ilvl: it.item_level, augment: it.augment, wanted, filter: "",
+                        start: {text, item: it}});
+      await views.craft(el);
+    }
+    $("#btnRead").onclick = e => busy(e.target, readItem);
+    if ($("#btnUnread")) $("#btnUnread").onclick = () => { c.start = null; views.craft(el); };
+
+    async function coachRun() {
+      const wanted = Object.values(c.wanted).map(w => ({group: w.group, type: w.type, min_level: w.min_level}));
+      if (!wanted.length) { toast(T("Pick the goal mods first.", "Zaznacz najpierw mody celu.")); return; }
+      const r = await api("/api/craft/coach", {body: {item_text: c.start.text, wanted, budget_divine: c.budget}});
+      const out = $("#cRoutes");
+      if (r.mode === "routes") { await findRoutes(); out.insertAdjacentHTML("afterbegin", `<div class="finding">${T("Your item is normal (white): these are the routes from the base.", "Twój item jest biały (normal): to są drogi od bazy.")}</div>`); return; }
+      if (!r.possible) { out.innerHTML = `<div class="finding bad">${r.problems.map(esc).join("<br>")}</div>`; return; }
+      const chance = v => !v ? "0%" : v >= 1 ? `${fmt(v, 1)}%` : `${fmt(v, 2)}%`;
+      const it = r.item;
+      const modLine = m => `<div class="ln" style="${m.wanted ? "" : "opacity:.6"}">${m.wanted ? "✓ " : ""}${esc(m.text)}
+        <span class="small muted">${m.hidden ? T("unrevealed desecrated", "nieodsłonięty desecrated") : m.unknown ? T("not in the pool", "spoza puli") : `${m.type === "Prefix" ? "P" : "S"} T${m.tier}/${m.tiers}`}${m.fractured ? " · fractured" : ""}${m.desecrated && !m.hidden ? " · desecrated" : ""}</span></div>`;
+      const divs = (r.divine || []).filter(d => !d.at_top).map(d => `<li><b>${esc(d.text)}</b>: ${fmt(d.value)} → ${fmt(d.range[1])}.
+        ${T("One Divine Orb gives the top value with", "Jeden Divine Orb daje top wartość z szansą")} ${fmt(d.top_pct, 1)}% (${T("on average", "średnio")} ~${fmt(d.expected_divines_to_top, 0)} Divine), ${T("and keeps at least the current roll with", "a co najmniej obecny roll z szansą")} ${fmt(d.at_least_now_pct, 0)}%.</li>`).join("");
+      const real = (r.realistic || []).map(x => `<tr><td><b>${x.hits} ${T("of", "z")} ${x.of}</b></td><td class="n"><b>${divFmt(x.divine)}</b></td><td class="small muted">${esc(x.strategy)}</td></tr>`).join("");
+      const card = x => {
+        const br = (x.branches || []).map(b => `<tr><td>${b.when === "junk" ? `<span class="neg">${esc(b.label)}</span>` : esc(b.label)}</td><td class="n">${fmt(b.pct, 1)}%</td><td class="n">${b.when === "junk" ? T("stop", "stop") : `${chance(b.then_chance_pct)} <span class="small muted">· ${T("avg", "śr.")} ${fmt(b.then_avg_hits, 1)}/${r.of}</span>`}</td><td class="n">${divFmt(b.then_avg_divine)}</td></tr>`).join("");
+        const ladder = Object.entries(x.ladder).filter(([j]) => +j > r.have).map(([j, l]) => `<span class="chip">${j}/${r.of}: <b>${fmt(l.pct, 0)}%</b>${l.avg_divine != null ? ` · ${divFmt(l.avg_divine)}` : ""}</span>`).join("");
+        return `<div class="route ${x.recommended ? "top" : ""}">
+          <h4><span class="pill">${esc(tierName[x.tier] || x.tier)}</span>${esc(x.name)}${x.recommended ? `<span class="pill sure">${c.budget != null ? T("best within your budget", "najlepsza w Twoim budżecie") : T("best per success", "najlepsza na sukces")}</span>` : ""}</h4>
+          <div class="small muted">${esc(x.about)}</div>
+          <div class="odds">
+            <div class="o"><b>${chance(x.chance_pct)}</b><span class="small muted">${T("whole goal", "cały cel")}</span></div>
+            <div class="o"><b>${divFmt(x.avg_divine)}</b><span class="small muted">${T("you spend on average", "średnio wydasz")}${x.cost_complete ? "" : T(" (some prices missing)", " (bez części cen)")}</span></div>
+            <div class="o"><b>${divFmt(x.p90_divine)}</b><span class="small muted">${T("bad luck (p90)", "pech (p90)")}</span></div>
+            <div class="o"><b>${x.divine_per_success == null ? "–" : divFmt(x.divine_per_success)}</b><span class="small muted">${T("per success", "na sukces")}</span></div>
+          </div>
+          ${ladder ? `<div class="chips" style="margin-top:8px"><span class="small muted">${T("Chance of at least:", "Szansa na co najmniej:")}</span>${ladder}</div>` : ""}
+          ${br ? `<div class="tablewrap" style="margin-top:8px"><table><tr><th>${T("The Fracturing Orb locks", "Fracturing Orb zablokuje")}</th><th class="n">${T("how often", "jak często")}</th><th class="n">${T("then the goal", "potem cel")}</th><th class="n">${T("spent", "wydane")}</th></tr>${br}</table></div>` : ""}
+          ${(x.alternatives || []).length ? `<details style="margin-top:6px"><summary>${T("Other finishing tools", "Inne sposoby wykańczania")}</summary><ul class="small">${x.alternatives.map(a => `<li>${esc(a.name)}: ${chance(a.chance_pct)}, ${T("avg", "średnio")} ${divFmt(a.avg_divine)}, ${T("per success", "na sukces")} ${a.divine_per_success == null ? "–" : divFmt(a.divine_per_success)}</li>`).join("")}</ul></details>` : ""}
+          <div class="orbs">${x.steps.map((s, j) => `${j ? '<span class="arr">→</span>' : ""}<span class="orb" title="${esc(s.orb)}${s.price_divine != null ? ` · ${s.price_divine} ${T("div each", "div/szt.")}` : T(" · no price", " · brak ceny")}">
+            <img loading="lazy" alt="" src="/api/icon?${q({name: s.orb})}" onerror="iconRetry(this)">${esc(s.orb)} <b>×${fmt(s.avg_count, s.avg_count % 1 ? 2 : 0)}</b></span>`).join("")}</div></div>`;
+      };
+      out.innerHTML = `<div class="finding"><h4>${T("Your item", "Twój item")}: ${esc(it.base)} · ilvl ${it.item_level} · ${esc(it.rarity)}${it.augment ? ` · ${esc(it.augment)}` : ""}</h4>${it.mods.map(modLine).join("")}
+          <p class="small">${T("Goal mods already on it", "Mody celu już na nim")}: <b>${r.have} / ${r.of}</b></p></div>` +
+        (divs ? `<div class="finding warn"><h4>${T("Rolls: Divine Orb first", "Rolle: najpierw Divine Orb")}</h4><ul class="small">${divs}</ul><p class="small muted">${T("Before a Fracturing Orb: the locked mod keeps its roll. A Divine rerolls every mod's values.", "Przed Fracturing Orb: zablokowany mod zostaje z tym rollem. Divine przelosowuje wartości wszystkich modów.")}</p></div>` : "") +
+        (real ? `<div class="finding"><h4>${T("What you realistically get and for how much", "Co realnie wyjdzie i za ile")}</h4><div class="tablewrap"><table><tr><th>${T("Mods", "Mody")}</th><th class="n">${T("Per success", "Na sukces")}</th><th>${T("Strategy", "Strategia")}</th></tr>${real}</table></div></div>` : "") +
+        r.strategies.map(card).join("") + r.notes.map(n => `<p class="muted small">${esc(n)}</p>`).join("");
+      out.insertAdjacentHTML("afterbegin", priceBox(r.prices));
+      wirePrices(coachRun);
     }
 
     // the player's own gear: one click picks that base

@@ -47,6 +47,7 @@ TOOL_LABELS = {  # tool -> (English, Polish) step label shown while the AI works
     "try_unique": ("testing a unique", "testuję unikat"), "rank_uniques": ("ranking uniques", "ranking unikatów"),
     "suggest_combos": ("synergies", "synergie"), "get_item": ("reading an item", "czytam item"),
     "craft_routes": ("craft routes", "drogi craftu"), "craft_pool": ("mod pool", "pula modów"),
+    "craft_coach": ("guiding the craft", "prowadzę craft"),
     "WebSearch": ("searching the web", "szukam w sieci"), "WebFetch": ("reading a page", "czytam stronę"),
     "ToolSearch": ("picking tools", "dobieram narzędzia"),
 }

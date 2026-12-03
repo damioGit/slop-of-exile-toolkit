@@ -98,7 +98,7 @@ def _essences(kb, mod_id: str, slot: str) -> list[str]:
     return out[:2]
 
 
-def pool_by_group(kb, base: str, ilvl: int) -> dict[tuple[str, str], list[dict]]:
+def pool_by_group(kb, base: str, ilvl: int, augment: str | None = None) -> dict[tuple[str, str], list[dict]]:
     """(affix type, group) -> tiers, best (highest level) first. Every tier carries "w" (its spawn weight) and
     "fams" (the game's mod families: two mods sharing one cannot be on the same item). Both come from poe2db
     when its page for the base is available (then poe2db also decides what can roll); else from PoB with weight 1."""
@@ -133,9 +133,41 @@ def pool_by_group(kb, base: str, ilvl: int) -> dict[tuple[str, str], list[dict]]
     groups: dict[tuple[str, str], list[dict]] = {}
     for m in pool:
         groups.setdefault((m["type"], m["grp"]), []).append(m)
+    if augment and brow:
+        _add_augment(groups, augment, brow, ilvl)
     for v in groups.values():
         v.sort(key=lambda m: m["level"] or 0, reverse=True)
     return groups
+
+
+def augment_group(pool: str, text: str) -> str:
+    """'Marksman: # to Level of all Projectile Skills' for every tier of one augment mod."""
+    return f"{pool}: " + re.sub(r"\(?-?\d+(?:\.\d+)?(?:-\d+(?:\.\d+)?)?\)?", "#", text).replace("+#", "#")
+
+
+def _add_augment(groups: dict, augment: str, brow: dict, ilvl: int):
+    """The pool an augment (Kolr's Hunt: Marksman mods) opens on this base. poe2db gives no weights for it, so a
+    tier weighs like the median normal tier of its side (poe2db.augment_weight_note())."""
+    import statistics
+
+    from soe.kb import poe2db
+
+    data = poe2db.augment_data(augment)
+    if not data or brow.get("type") not in data["types"]:
+        return
+    med = {}
+    for side in ("Prefix", "Suffix"):
+        ws = [m["w"] for (a, _), tiers in groups.items() if a == side for m in tiers if m.get("w")]
+        med[side] = statistics.median(ws) if ws else 1
+    for m in data["mods"]:
+        if m["level"] > ilvl:
+            continue
+        grp = augment_group(data["pool"], m["text"])
+        groups.setdefault((m["type"], grp), []).append({
+            "id": f"augment:{grp}:{m['level']}", "domain": "Item", "type": m["type"], "affix": m["affix"],
+            "text": m["text"], "level": m["level"], "grp": grp, "tags": [], "weight_keys": None, "weight_vals": None,
+            "spawns_on": [], "adds_tags": [], "w": med[m["type"]], "fams": [grp], "source": "augment",
+            "augment": augment})
 
 
 def weights_source(kb, base: str) -> str:

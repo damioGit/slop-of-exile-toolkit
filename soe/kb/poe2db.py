@@ -192,6 +192,72 @@ def for_base(base: dict) -> dict | None:
     return page_data(p) if p else None
 
 
+# ---------------------------------------------------------------- augments that open an extra mod pool
+
+# Augments that, socketed in a normal base, add a whole mod pool to it ("Can roll Marksman modifiers").
+# poe2db (checked 2026-12): Kolr's Hunt goes into an empty Augment Socket in Gloves and cannot be retrieved or
+# replaced. Its page lists the pool (name, level, side, text) but no spawn weights: see augment_weight_note().
+POOL_AUGMENTS = {
+    "Kolr's Hunt": {"pool": "Marksman", "types": ["Gloves"]},
+}
+def augment_weight_note() -> str:
+    from soe.i18n import t
+
+    return t("poe2db does not list spawn weights for augment mods: each tier counts like a typical (median weight) "
+             "normal mod of its side.",
+             "poe2db nie podaje wag spawnu modów z augmentu: każdy tier liczę jak typowy (mediana wag) zwykły mod tej "
+             "strony.")
+
+
+def augment_for_text(text: str) -> str | None:
+    """The augment behind an enchant line like 'Can roll Marksman modifiers'."""
+    m = re.search(r"Can roll (\w[\w' ]*?) modifiers", text or "", re.I)
+    if not m:
+        return None
+    return next((a for a, v in POOL_AUGMENTS.items() if v["pool"].lower() == m.group(1).strip().lower()), None)
+
+
+def parse_augment(name: str, page_html: str) -> dict:
+    """The 'Modifiers' table of an augment page: <tr><td>name</td><td>level</td><td>Prefix|Suffix</td><td>text</td>."""
+    rows = []
+    body = re.sub(r"<span class=\"badge[^\"]*\"[^>]*>[^<]*</span>", "", page_html)  # mod tag badges (Damage, Speed)
+    for m in re.finditer(r"<tr><td>([^<]*)</td><td>(\d+)</td><td>(Prefix|Suffix)</td><td>(.*?)</td></tr>", body):
+        rows.append({"affix": _clean(m.group(1)), "level": int(m.group(2)), "type": m.group(3),
+                     "text": _clean(m.group(4))})
+    return {"augment": name, "fetched": time.time(), "mods": rows}
+
+
+def augment_data(name: str, refresh: bool = False) -> dict | None:
+    """The mod pool an augment opens, from data/poe2db/_augment_<page>.json or poe2db.tw."""
+    if name not in POOL_AUGMENTS:
+        return None
+    page = re.sub(r"[^\w]+", "_", name.replace("'", "")).strip("_")
+    key = "_augment_" + page
+    with _lock:
+        if key in _mem and not refresh:
+            return _mem[key]
+        f = DIR / f"{key}.json"
+        data = json.loads(f.read_text(encoding="utf-8")) if f.exists() else None
+        stale = data is None or refresh or time.time() - data.get("fetched", 0) > TTL
+        if stale and not offline():
+            try:
+                fresh = parse_augment(name, _get(f"https://poe2db.tw/us/{page}").decode("utf-8", "replace"))
+                if fresh["mods"]:
+                    DIR.mkdir(parents=True, exist_ok=True)
+                    f.write_text(json.dumps(fresh, ensure_ascii=False), encoding="utf-8")
+                    data = fresh
+            except (urllib.error.URLError, OSError, TimeoutError, ValueError):
+                pass
+        if data:
+            data = {**data, **POOL_AUGMENTS[name]}
+            _mem[key] = data
+        return data
+
+
+def augments_for_type(item_type: str) -> list[str]:
+    return [a for a, v in POOL_AUGMENTS.items() if item_type in v["types"]]
+
+
 def sync(kb, refresh: bool = True, log=print) -> dict:
     pages = all_pages(kb)
     ok, bad = [], []
@@ -199,6 +265,10 @@ def sync(kb, refresh: bool = True, log=print) -> dict:
         d = page_data(p, refresh=refresh)
         (ok if d else bad).append(p)
         log(f"{p}: {len(d['normal']) if d else 0} mods" + ("" if d else " (failed)"))
+    for a in POOL_AUGMENTS:
+        d = augment_data(a, refresh=refresh)
+        (ok if d else bad).append(a)
+        log(f"{a}: {len(d['mods']) if d else 0} augment mods" + ("" if d else " (failed)"))
     return {"pages": len(pages), "ok": len(ok), "failed": bad}
 
 

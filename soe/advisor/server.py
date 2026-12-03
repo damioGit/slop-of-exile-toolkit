@@ -289,7 +289,7 @@ def craft_plan(slot: str, damage: float = 1, survive: float = 1) -> dict:
 
 
 @tool
-def craft_routes(base: str, item_level: int, wanted: list[dict]) -> dict:
+def craft_routes(base: str, item_level: int, wanted: list[dict], augment: str | None = None) -> dict:
     """Compare crafting routes for chosen mods on a base (no build needed). wanted: [{"group": mod group,
     "type": "Prefix"|"Suffix", "min_level": minimum mod level, 0 = any tier}] (groups from craft_pool).
     Routes: Transmute/Augment/Regal + Exalts, Alchemy + Exalts, Essence + Exalts with Sinistral/Dextral Exaltation
@@ -297,16 +297,33 @@ def craft_routes(base: str, item_level: int, wanted: list[dict]) -> dict:
     try, average currency per try, expected cost until it works (poe.ninja). Spawn weights, mod families, essences and desecrated mods from poe2db; also Desecration (bone, pick 1 of 3) and the cost of stopping at fewer mods ('ladder', 'realistic'). Read 'warnings' first: mods that almost never roll."""
     from soe.items.crafter import craft_routes as run
 
-    return run(session.kb, base, item_level, wanted)
+    return run(session.kb, base, item_level, wanted, augment=augment)
 
 
 @tool
-def craft_pool(base: str, item_level: int = 82) -> dict:
+def craft_pool(base: str, item_level: int = 82, augment: str | None = None) -> dict:
     """Every mod family that can roll on a base at an item level (tiers, T1 = best) and the essences that give it,
-    including essence-only mods. Use the 'group' and 'type' values in craft_routes."""
+    including essence-only mods. Use the 'group' and 'type' values in craft_routes. augment: an augment that opens
+    a mod pool (e.g. "Kolr's Hunt" in gloves: Marksman mods); 'augments' lists the ones for this base type."""
     from soe.items.crafter import craft_pool as run
 
-    return run(session.kb, base, item_level)
+    return run(session.kb, base, item_level, augment)
+
+
+@tool
+def craft_coach(item_text: str, wanted: list[dict] | None = None, budget_divine: float | None = None) -> dict:
+    """Guide a craft from the item the player HAS (pasted item text, Ctrl+C or Ctrl+Alt+C in game) to the goal mods.
+    Reads base, item level, rarity, augment pool ("Can roll Marksman modifiers") and each mod (tier, roll). wanted:
+    [{"group", "type", "min_level"}] as in craft_routes (groups from craft_pool with the same augment); omitted = the
+    item's current mods. Compares strategies from that exact item, cheapest first: as it is, budget (Regal + Exalts),
+    budget+ (fracture, then Exalt the open slots), until done without fracture, protect and fracture (Perfect Regal,
+    unrevealed desecration so the Fracturing Orb picks among fewer mods, then finish; best finishing tool kept, others
+    in 'alternatives'), BIS (Perfect Exalted Orbs). Each: chance of the whole goal, average and p90 divine spent,
+    divine per success, 'branches' (what the Fracturing Orb locks and what follows), 'ladder' / 'realistic' (fewer
+    mods). 'divine': odds of better rolls (do it before the fracture). A normal (white) item: returns craft_routes."""
+    from soe.items.coach import coach
+
+    return coach(session.kb, item_text, wanted, budget_divine=budget_divine)
 
 
 @tool
@@ -331,9 +348,9 @@ def suggest_combos(damage: float = 1, survive: float = 1, max_cost: int = 6) -> 
 
 @tool
 def price_check(names: list[str]) -> dict:
-    """Current poe.ninja prices (Path of Exile 2, current league) for currency, essences, uniques, lineage
+    """Current prices (Path of Exile 2, current league) for currency, omens, essences, bones, uniques, lineage
     supports, uncut gems, runes, fragments... by exact item name. Unknown or unlisted = null (never guessed).
-    Also returns the league and the Divine/Exalted/Chaos rates."""
+    source "GGG exchange": what players really paid in the in-game currency exchange (GGG's public hourly data, the middle of the hourly prices, `volume` traded); "poe.ninja": uniques and items that do not trade there; "player": a price the player typed in the Forge (`market_divine` beside it). Also returns the league and the Divine/Exalted/Chaos rates."""
     from soe.prices import default_prices
 
     p = default_prices()

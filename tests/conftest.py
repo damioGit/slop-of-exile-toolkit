@@ -33,6 +33,7 @@ os.environ["SOE_ATLAS_FILE"] = os.path.join(tempfile.mkdtemp(prefix="soe-atlas-"
 os.environ["SOE_MARKS_FILE"] = os.path.join(tempfile.mkdtemp(prefix="soe-marks-"), "marks.json")
 os.environ["SOE_WALLPAPER_DIR"] = tempfile.mkdtemp(prefix="soe-wall-")
 os.environ["SOE_STASH_FILE"] = os.path.join(tempfile.mkdtemp(prefix="soe-stash-"), "stash.json")
+os.environ["SOE_PRICE_OVERRIDES"] = os.path.join(tempfile.mkdtemp(prefix="soe-own-"), "price_overrides.json")
 os.environ["SOE_PRICE_SETTINGS"] = os.path.join(tempfile.mkdtemp(prefix="soe-league-"), "prices.json")
 os.environ["SOE_LAST_BUILD"] = os.path.join(tempfile.mkdtemp(prefix="soe-last-"), "last_session.json")
 

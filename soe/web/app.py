@@ -488,10 +488,10 @@ def craft_bases(type: str | None = None, q: str | None = None):
 
 
 @app.get("/api/craft/pool")
-def craft_pool(base: str, ilvl: int = 82):
+def craft_pool(base: str, ilvl: int = 82, augment: str | None = None):
     from soe.items.crafter import craft_pool as run
 
-    return run(session.kb, base, ilvl)
+    return run(session.kb, base, ilvl, augment or None)
 
 
 @app.post("/api/craft/routes")
@@ -499,7 +499,27 @@ def craft_routes(payload: dict = Body(...)):
     from soe.items.crafter import craft_routes as run
 
     return run(session.kb, payload["base"], int(payload.get("ilvl") or 82), payload.get("wanted") or [],
-               sims=int(payload.get("sims") or 2000))
+               sims=int(payload.get("sims") or 2000), augment=payload.get("augment") or None)
+
+
+@app.post("/api/craft/read")
+def craft_read(payload: dict = Body(...)):
+    """A pasted item: base, item level, rarity, augment and every mod matched to the pool (Forge: Guide me)."""
+    from soe.items.coach import read_item
+
+    it = read_item(session.kb, payload.get("item_text") or "")
+    it.pop("groups", None)
+    return it
+
+
+@app.post("/api/craft/coach")
+def craft_coach(payload: dict = Body(...)):
+    """Strategies from the pasted item to the goal mods, budget to BIS (soe.items.coach)."""
+    from soe.items.coach import coach
+
+    b = payload.get("budget_divine")
+    return coach(session.kb, payload.get("item_text") or "", payload.get("wanted"),
+                 sims=int(payload.get("sims") or 600), budget_divine=float(b) if b not in (None, "") else None)
 
 
 _ICON_POOL = None
@@ -595,6 +615,29 @@ def set_league(payload: dict = Body(...)):
         return ninja.choose_league(payload.get("league"))
     except ValueError as e:
         return JSONResponse({"error": str(e)}, status_code=400)
+
+
+@app.post("/api/prices/override")
+def price_override(payload: dict = Body(...)):
+    """The player's own price of an item (in divine) for the current league; empty or 0 goes back to poe.ninja."""
+    from soe.prices import default_prices
+
+    try:
+        div = float(payload["divine"]) if payload.get("divine") not in (None, "") else None
+    except (TypeError, ValueError):
+        return JSONResponse({"error": t("Not a number.", "To nie jest liczba.")}, status_code=400)
+    try:
+        return {"price": default_prices().set_override(payload["name"], div)}
+    except ValueError:
+        return JSONResponse({"error": t("A price cannot be negative.", "Cena nie może być ujemna.")}, status_code=400)
+
+
+@app.get("/api/prices/overrides")
+def price_overrides():
+    from soe.prices import default_prices
+
+    p = default_prices()
+    return {"league": p.league, "overrides": [{**v, **(p.price(v["name"]) or {})} for v in p.overrides().values()]}
 
 
 @app.get("/api/kb/search")

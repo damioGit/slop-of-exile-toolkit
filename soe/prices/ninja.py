@@ -248,11 +248,54 @@ class Prices:
 
     # ---- lookups -------------------------------------------------------------------
     def price(self, name: str) -> dict | None:
-        """{'name', 'divine', 'exalted', 'chaos', 'text', 'type'} or None when poe.ninja has no price."""
+        """{'name', 'divine', 'exalted', 'chaos', 'text', 'type', 'source'} or None when no source has a price. The
+        player's own price of an item (set in the Forge) wins everywhere, with the market's beside it."""
         rec = self.index.get(_norm(name))
+        own = self.overrides().get(_norm(name))
+        if own:
+            market = {"market_divine": rec["divine"], "market_source": rec.get("source") or "poe.ninja"} if rec else {}
+            rec = {**(rec or {"name": own["name"], "type": None}), "divine": own["divine"], "source": "player",
+                   "volume": None, **market}
         if not rec:
             return None
-        return {**rec, **self.convert(rec["divine"])}
+        return {"source": "poe.ninja", **rec, "league": self.league, **self.convert(rec["divine"])}
+
+    # ---- the player's own prices: {league: {name: {"divine", "at"}}} -------------------------------------------
+    def _overrides_file(self) -> Path:
+        return Path(os.environ.get("SOE_PRICE_OVERRIDES") or CACHE.parent / "user" / "price_overrides.json")
+
+    def _all_overrides(self) -> dict:
+        try:
+            d = json.loads(self._overrides_file().read_text(encoding="utf-8"))
+            return d if isinstance(d, dict) else {}
+        except (OSError, ValueError):
+            return {}
+
+    def overrides(self) -> dict[str, dict]:
+        """This league's own prices: norm name -> {"name", "divine", "at"}."""
+        mine = self._all_overrides().get(self.league)
+        return {_norm(n): {"name": n, **v} for n, v in mine.items()
+                if isinstance(v, dict) and isinstance(v.get("divine"), (int, float))} if isinstance(mine, dict) else {}
+
+    def set_override(self, name: str, divine: float | None) -> dict | None:
+        """Set the player's price of an item in this league, or (None / 0) go back to the market's."""
+        if divine is not None and (divine < 0 or divine != divine or divine > 1e7):
+            raise ValueError("a price cannot be negative")
+        if not isinstance(name, str) or not name.strip() or len(name) > 200:
+            raise ValueError("no such item")
+        allp = self._all_overrides()
+        mine = allp.setdefault(self.league, {})
+        for k in [k for k in mine if _norm(k) == _norm(name)]:
+            del mine[k]
+        if divine:
+            rec = self.index.get(_norm(name))
+            mine[rec["name"] if rec else name.strip()] = {"divine": float(divine), "at": time.time()}
+        f = self._overrides_file()
+        f.parent.mkdir(parents=True, exist_ok=True)
+        tmp = f.with_suffix(".tmp")
+        tmp.write_text(json.dumps(allp, ensure_ascii=False, indent=1), encoding="utf-8")
+        os.replace(tmp, f)
+        return self.price(name)
 
     def convert(self, divine: float | None) -> dict:
         if divine is None:

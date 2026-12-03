@@ -30,7 +30,8 @@ def files() -> dict[str, Path]:
     from soe.regex import slots
 
     return {"desktop": config.SETTINGS, "regex": slots.FILE, "notes": notes.FILE, "links": links.file(), "stash": stash.file(), "atlas": atlasplan.file(), "marks": sheets.marks_file(),
-            "price_rules": rules._file(), "prices": ninja._settings_file(), "lootfilter": lootfilter.SETTINGS, "campaign": service.tracker().file}
+            "price_rules": rules._file(), "prices": ninja._settings_file(),
+            "price_overrides": ninja.Prices._overrides_file(None), "lootfilter": lootfilter.SETTINGS, "campaign": service.tracker().file}
 
 
 def _read(p: Path) -> dict | None:

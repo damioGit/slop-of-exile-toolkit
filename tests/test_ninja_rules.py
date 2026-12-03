@@ -109,3 +109,23 @@ def test_price_status_is_not_fooled_by_the_refusal_note(tmp_path, monkeypatch):
     r = autoupdate.price_ages()  # GGG's prices are fresh; the player can do nothing about the refusal
     assert not r["ggg_old"] and r["ninja_old"] and not r["old"]
     monkeypatch.setattr(ninja, "_default", None)
+
+
+def test_own_prices_win_in_their_league(tmp_path, monkeypatch):
+    monkeypatch.setenv("SOE_PRICE_OVERRIDES", str(tmp_path / "own.json"))
+    p = ninja.Prices(league="A", offline=True, cache_dir=tmp_path)
+    p._index = {"chaos orb": {"name": "Chaos Orb", "divine": 0.05, "source": "GGG exchange"}}
+    p._built_at = 9e12
+    p.rates = {"exalted": 400.0, "chaos": 20.0}
+    assert p.price("Chaos Orb")["source"] == "GGG exchange"
+    r = p.set_override("chaos orb", 0.1)
+    assert (r["name"], r["divine"], r["source"], r["market_divine"]) == ("Chaos Orb", 0.1, "player", 0.05)
+    assert p.set_override("Made Up Thing", 2)["source"] == "player"  # an item no market lists
+    for bad in (-1, float("nan"), 1e9):
+        with pytest.raises(ValueError):
+            p.set_override("Chaos Orb", bad)
+    other = ninja.Prices(league="B", offline=True, cache_dir=tmp_path)
+    other._index, other._built_at, other.rates = dict(p._index), 9e12, p.rates
+    assert other.price("Chaos Orb")["divine"] == 0.05  # another league keeps the market's price
+    assert p.set_override("Chaos Orb", None)["source"] == "GGG exchange" and len(p.overrides()) == 1
+
